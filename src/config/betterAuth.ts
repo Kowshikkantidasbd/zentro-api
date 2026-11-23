@@ -2,7 +2,19 @@ import crypto from "crypto";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { bearer } from "better-auth/plugins";
-import { fromNodeHeaders } from "better-auth/node";
+export function fromNodeHeaders(nodeHeaders: Record<string, string | string[] | undefined>): Headers {
+  const webHeaders = new Headers();
+  for (const [key, value] of Object.entries(nodeHeaders || {})) {
+    if (value !== undefined) {
+      if (Array.isArray(value)) {
+        value.forEach((v) => webHeaders.append(key, v));
+      } else {
+        webHeaders.set(key, String(value));
+      }
+    }
+  }
+  return webHeaders;
+}
 import type { Request } from "express";
 import { env } from "./env.js";
 import {
