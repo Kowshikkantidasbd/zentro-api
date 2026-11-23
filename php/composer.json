@@ -1,0 +1,19 @@
+{
+  "name": "digital-shop-tm/php-backend",
+  "description": "Portable PHP 8.2+ REST API server with MongoDB, Better Auth session cookies, Payment Verification, and Fast Gemini AI SSE proxy for Digital Shop T.M",
+  "type": "project",
+  "require": {
+    "php": ">=8.2",
+    "ext-json": "*",
+    "ext-curl": "*",
+    "ext-openssl": "*"
+  },
+  "suggest": {
+    "mongodb/mongodb": "^1.19 Required for native MongoDB PHP driver support"
+  },
+  "autoload": {
+    "psr-4": {
+      "DigitalShop\\Backend\\": "src/"
+    }
+  }
+}

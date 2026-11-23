@@ -1,0 +1,7 @@
+{
+  "name": "node-domexception",
+  "version": "1.0.0",
+  "description": "An implementation of the DOMException class from NodeJS, bypassed locally",
+  "main": "index.js",
+  "license": "MIT"
+}

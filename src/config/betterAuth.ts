@@ -1,0 +1,456 @@
+import crypto from "crypto";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { bearer } from "better-auth/plugins";
+import { fromNodeHeaders } from "better-auth/node";
+import type { Request } from "express";
+import {
+  loadBetterAuthTables,
+  scheduleBetterAuthFlush,
+  upsertDocument,
+  getDocument
+} from "./database.js";
+
+export const SUPER_ADMIN_EMAILS = (
+  process.env.ADMIN_EMAILS ||
+  "digitalshoptm.admin@gmail.com,abhimanyudey952@gmail.com,kowshikkantidas@gmail.com"
+)
+  .split(",")
+  .map((e) => e.trim().toLowerCase())
+  .filter(Boolean);
+
+const AUTH_SECRET =
+  process.env.BETTER_AUTH_SECRET ||
+  process.env.SESSION_SECRET ||
+  crypto.randomBytes(32).toString("hex");
+
+const BASE_URL =
+  process.env.BETTER_AUTH_URL ||
+  process.env.APP_URL ||
+  "http://localhost:3000";
+
+export const hasGoogleOAuth = Boolean(
+  process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+);
+
+const betterAuthTables = loadBetterAuthTables();
+
+export const persistBetterAuthNow = () => {
+  scheduleBetterAuthFlush(betterAuthTables);
+};
+
+export const auth = betterAuth({
+  appName: "Digital Shop T.M",
+  baseURL: BASE_URL,
+  basePath: "/api/auth",
+  secret: AUTH_SECRET,
+  database: memoryAdapter(betterAuthTables),
+  emailAndPassword: {
+    enabled: true,
+    minPasswordLength: 8,
+    autoSignIn: true
+  },
+  ...(hasGoogleOAuth
+    ? {
+        socialProviders: {
+          google: {
+            clientId: process.env.GOOGLE_CLIENT_ID!,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET!
+          }
+        }
+      }
+    : {}),
+  plugins: [bearer()],
+  user: {
+    additionalFields: {
+      username: {
+        type: "string",
+        required: false,
+        defaultValue: ""
+      },
+      phone: {
+        type: "string",
+        required: false,
+        defaultValue: ""
+      },
+      role: {
+        type: "string",
+        required: false,
+        defaultValue: "user",
+        input: false
+      },
+      avatar: {
+        type: "string",
+        required: false,
+        defaultValue: ""
+      },
+      status: {
+        type: "string",
+        required: false,
+        defaultValue: "active",
+        input: false
+      }
+    }
+  },
+  trustedOrigins: (request) => {
+    const origins = new Set<string>([
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      BASE_URL
+    ]);
+
+    if (process.env.ALLOWED_ORIGINS) {
+      for (const o of process.env.ALLOWED_ORIGINS.split(",")) {
+        const clean = o.trim();
+        if (clean && clean !== "*") origins.add(clean);
+      }
+    }
+
+    const reqOrigin = request?.headers?.get("origin");
+    if (
+      reqOrigin &&
+      (reqOrigin.startsWith("http://localhost:") ||
+        reqOrigin.startsWith("http://127.0.0.1:") ||
+        reqOrigin.endsWith(".web.app") ||
+        reqOrigin.endsWith(".firebaseapp.com") ||
+        reqOrigin.endsWith(".run.app") ||
+        reqOrigin.endsWith(".vercel.app") ||
+        reqOrigin.endsWith(".onrender.com"))
+    ) {
+      origins.add(reqOrigin);
+    }
+
+    return Array.from(origins);
+  },
+  advanced: {
+    cookiePrefix: "better-auth",
+    defaultCookieAttributes: {
+      sameSite: "lax",
+      httpOnly: true
+    }
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          const cleanEmail = String(user.email || "").trim().toLowerCase();
+          const isAdmin = SUPER_ADMIN_EMAILS.includes(cleanEmail);
+          const seed = encodeURIComponent(cleanEmail || String(Date.now()));
+          const fallbackAvatar =
+            user.image ||
+            (user as any).avatar ||
+            `https://api.dicebear.com/7.x/identicon/svg?seed=${seed}`;
+          const fallbackUsername =
+            (user as any).username ||
+            (cleanEmail ? cleanEmail.split("@")[0] : "member");
+
+          return {
+            data: {
+              ...user,
+              email: cleanEmail,
+              username: fallbackUsername,
+              role: isAdmin ? "admin" : "user",
+              status: "active",
+              image: fallbackAvatar,
+              avatar: fallbackAvatar
+            }
+          };
+        },
+        after: async (user) => {
+          scheduleBetterAuthFlush(betterAuthTables);
+          const cleanEmail = String(user.email || "").trim().toLowerCase();
+          const isAdmin = SUPER_ADMIN_EMAILS.includes(cleanEmail);
+          await upsertDocument("users", user.id, {
+            id: user.id,
+            name: user.name,
+            email: cleanEmail,
+            username: (user as any).username || cleanEmail.split("@")[0],
+            phone: (user as any).phone || "",
+            role: isAdmin ? "admin" : ((user as any).role || "user"),
+            ...(isAdmin
+              ? { adminRoleName: "Super Admin", permissions: ["*"] }
+              : {}),
+            avatar:
+              (user as any).avatar ||
+              user.image ||
+              `https://api.dicebear.com/7.x/identicon/svg?seed=${user.id}`,
+            status: "active",
+            addresses: [],
+            joinedAt: new Date().toISOString()
+          });
+        }
+      },
+      update: {
+        after: async () => {
+          scheduleBetterAuthFlush(betterAuthTables);
+        }
+      }
+    },
+    session: {
+      create: {
+        after: async () => {
+          scheduleBetterAuthFlush(betterAuthTables);
+        }
+      },
+      update: {
+        after: async () => {
+          scheduleBetterAuthFlush(betterAuthTables);
+        }
+      },
+      delete: {
+        after: async () => {
+          scheduleBetterAuthFlush(betterAuthTables);
+        }
+      }
+    },
+    account: {
+      create: {
+        after: async () => {
+          scheduleBetterAuthFlush(betterAuthTables);
+        }
+      },
+      update: {
+        after: async () => {
+          scheduleBetterAuthFlush(betterAuthTables);
+        }
+      }
+    }
+  }
+});
+
+export async function getBetterAuthSession(req: Request) {
+  try {
+    let sessionObj: any = null;
+    let userObj: any = null;
+
+    const result = await auth.api.getSession({
+      headers: fromNodeHeaders(req.headers)
+    });
+    if (result?.user) {
+      sessionObj = result.session;
+      userObj = result.user;
+    } else {
+      // Fallback for Bearer tokens issued via Firebase Google Sign-In bridge
+      const authHeader = req.headers.authorization;
+      if (authHeader?.startsWith("Bearer ")) {
+        const bearerToken = authHeader.slice(7).trim();
+        if (bearerToken) {
+          const matchedSession = betterAuthTables.session.find(
+            (s: any) =>
+              s?.token === bearerToken &&
+              (!s.expiresAt || new Date(s.expiresAt).getTime() > Date.now())
+          );
+          if (matchedSession) {
+            const matchedUser = betterAuthTables.user.find(
+              (u: any) => u.id === matchedSession.userId
+            );
+            if (matchedUser) {
+              sessionObj = matchedSession;
+              userObj = matchedUser;
+            }
+          }
+        }
+      }
+    }
+
+    if (!userObj) return null;
+
+    const cleanEmail = String(userObj.email || "").toLowerCase();
+    const { data: profile } = await getDocument("users", userObj.id);
+    if (profile?.restricted === true || profile?.status === "suspended") {
+      return null;
+    }
+    const isAdmin =
+      SUPER_ADMIN_EMAILS.includes(cleanEmail) ||
+      (userObj as any).role === "admin" ||
+      profile?.role === "admin";
+
+    return {
+      session: sessionObj,
+      user: {
+        ...(profile || {}),
+        id: userObj.id,
+        uid: userObj.id,
+        name: profile?.name || userObj.name,
+        email: cleanEmail,
+        username: profile?.username || (userObj as any).username || cleanEmail.split("@")[0],
+        phone: profile?.phone || (userObj as any).phone || "",
+        avatar:
+          profile?.avatar ||
+          (userObj as any).avatar ||
+          userObj.image ||
+          `https://api.dicebear.com/7.x/identicon/svg?seed=${userObj.id}`,
+        role: isAdmin ? "admin" : (profile?.role || "user"),
+        addresses: Array.isArray(profile?.addresses) ? profile.addresses : [],
+        restricted: Boolean(profile?.restricted),
+        emailVerified: Boolean(userObj.emailVerified)
+      },
+      isAdmin
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function createSessionForVerifiedFirebaseUser(
+  verified: { uid: string; email: string; name: string; picture: string },
+  req: Request
+) {
+  const cleanEmail = verified.email.trim().toLowerCase();
+  const now = new Date();
+  const isSuperAdmin = SUPER_ADMIN_EMAILS.includes(cleanEmail);
+
+  let baUser = betterAuthTables.user.find(
+    (u: any) =>
+      String(u.email || "").toLowerCase() === cleanEmail || u.id === verified.uid
+  );
+
+  const existingProfileRes = baUser
+    ? await getDocument("users", baUser.id)
+    : await getDocument("users", verified.uid);
+  const existingProfile = existingProfileRes?.data || null;
+
+  if (existingProfile?.restricted === true || existingProfile?.status === "suspended") {
+    const err: any = new Error("Your account has been suspended. Please contact support.");
+    err.statusCode = 403;
+    throw err;
+  }
+
+  const effectiveRole =
+    isSuperAdmin || baUser?.role === "admin" || existingProfile?.role === "admin"
+      ? "admin"
+      : "user";
+
+  const avatarUrl =
+    verified.picture ||
+    existingProfile?.avatar ||
+    baUser?.avatar ||
+    baUser?.image ||
+    `https://api.dicebear.com/7.x/identicon/svg?seed=${encodeURIComponent(cleanEmail)}`;
+
+  if (!baUser) {
+    const userId = existingProfile?.id || verified.uid;
+    baUser = {
+      id: userId,
+      email: cleanEmail,
+      emailVerified: true,
+      name: verified.name || cleanEmail.split("@")[0],
+      username: existingProfile?.username || cleanEmail.split("@")[0],
+      phone: existingProfile?.phone || "",
+      role: effectiveRole,
+      status: "active",
+      image: avatarUrl,
+      avatar: avatarUrl,
+      createdAt: now,
+      updatedAt: now
+    };
+    betterAuthTables.user.push(baUser);
+  } else {
+    baUser.emailVerified = true;
+    if (!baUser.name && verified.name) baUser.name = verified.name;
+    if (verified.picture) {
+      baUser.image = verified.picture;
+      baUser.avatar = verified.picture;
+    }
+    if (isSuperAdmin) baUser.role = "admin";
+    baUser.updatedAt = now;
+  }
+
+  // Ensure Google account link record exists
+  const existingAccount = betterAuthTables.account.find(
+    (a: any) => a.userId === baUser.id && a.providerId === "google"
+  );
+  if (!existingAccount) {
+    betterAuthTables.account.push({
+      id: `acc_${crypto.randomBytes(12).toString("hex")}`,
+      accountId: verified.uid,
+      providerId: "google",
+      userId: baUser.id,
+      createdAt: now,
+      updatedAt: now
+    });
+  }
+
+  // Upsert merged profile in persistent users store
+  const mergedProfilePayload: Record<string, any> = {
+    ...(existingProfile || {}),
+    id: baUser.id,
+    uid: baUser.id,
+    firebaseUid: verified.uid,
+    name: existingProfile?.name || verified.name || baUser.name,
+    email: cleanEmail,
+    username: existingProfile?.username || baUser.username || cleanEmail.split("@")[0],
+    phone: existingProfile?.phone || baUser.phone || "",
+    avatar: existingProfile?.avatar || avatarUrl,
+    role: effectiveRole,
+    ...(effectiveRole === "admin"
+      ? {
+          adminRoleName: existingProfile?.adminRoleName || "Super Admin",
+          permissions: Array.isArray(existingProfile?.permissions)
+            ? existingProfile.permissions
+            : ["*"]
+        }
+      : {}),
+    status: existingProfile?.status || "active",
+    addresses: Array.isArray(existingProfile?.addresses) ? existingProfile.addresses : [],
+    authProvider: "firebase-google",
+    emailVerified: true,
+    joinedAt: existingProfile?.joinedAt || now.toISOString(),
+    updatedAt: now.toISOString()
+  };
+
+  await upsertDocument("users", baUser.id, mergedProfilePayload);
+
+  // Create Better Auth session natively when possible, or directly in session store
+  let createdSession: any = null;
+  try {
+    const ctx = await (auth as any).$context;
+    if (ctx?.internalAdapter?.createSession) {
+      createdSession = await ctx.internalAdapter.createSession(baUser.id, req);
+    }
+  } catch {
+    createdSession = null;
+  }
+
+  if (!createdSession?.token) {
+    const token = crypto.randomBytes(32).toString("hex");
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    createdSession = {
+      id: `sess_${crypto.randomBytes(12).toString("hex")}`,
+      token,
+      userId: baUser.id,
+      expiresAt,
+      createdAt: now,
+      updatedAt: now,
+      ipAddress: req.ip || null,
+      userAgent: req.headers["user-agent"] || null
+    };
+    betterAuthTables.session.push(createdSession);
+  }
+
+  scheduleBetterAuthFlush(betterAuthTables);
+
+  return {
+    session: createdSession,
+    token: String(createdSession.token),
+    user: mergedProfilePayload
+  };
+}
+
+export function revokeBearerSession(token: string): boolean {
+  const cleanToken = String(token || "").trim();
+  if (!cleanToken) return false;
+  const beforeLen = betterAuthTables.session.length;
+  betterAuthTables.session = betterAuthTables.session.filter(
+    (s: any) => s?.token !== cleanToken
+  );
+  const removed = betterAuthTables.session.length < beforeLen;
+  if (removed) {
+    scheduleBetterAuthFlush(betterAuthTables);
+  }
+  return removed;
+}
+
+export function getBetterAuthTablesRef() {
+  return betterAuthTables;
+}

@@ -1,0 +1,191 @@
+import dotenv from "dotenv";
+import fs from "fs";
+import path from "path";
+import crypto from "crypto";
+import { z } from "zod";
+
+// Load .env as early as possible (supports running from workspace root or Backend/)
+const candidateEnvFiles = [
+  path.resolve(process.cwd(), ".env"),
+  path.resolve(process.cwd(), "Backend/.env")
+];
+for (const envFile of candidateEnvFiles) {
+  if (fs.existsSync(envFile)) {
+    dotenv.config({ path: envFile, override: false });
+  }
+}
+
+const optionalUrlSchema = z
+  .string()
+  .trim()
+  .optional()
+  .default("")
+  .refine((val) => !val || /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(val), {
+    message: "Must be a valid http:// or https:// URL"
+  });
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+
+    // MongoDB
+    MONGODB_URI: z.string().trim().optional().default(""),
+    MONGODB_DB_NAME: z.string().trim().min(1).default("digital_shop_tm"),
+
+    // Better Auth
+    BETTER_AUTH_SECRET: z.string().trim().optional().default(""),
+    BETTER_AUTH_URL: optionalUrlSchema,
+
+    // Google OAuth & Firebase Auth token verification
+    GOOGLE_CLIENT_ID: z.string().trim().optional().default(""),
+    GOOGLE_CLIENT_SECRET: z.string().trim().optional().default(""),
+    FIREBASE_PROJECT_ID: z.string().trim().optional().default(""),
+
+    // CORS & App URL
+    ALLOWED_ORIGINS: z.string().trim().optional().default("http://localhost:3000"),
+    APP_URL: optionalUrlSchema,
+
+    // Admin emails
+    ADMIN_EMAILS: z.string().trim().optional().default(""),
+
+    // Gemini AI
+    GEMINI_API_KEY: z.string().trim().optional().default(""),
+    GEMINI_MODEL: z.string().trim().optional().default("gemini-2.5-flash")
+  })
+  .superRefine((data, ctx) => {
+    const isProd = data.NODE_ENV === "production";
+
+    if (data.MONGODB_URI && !/^mongodb(\+srv)?:\/\//i.test(data.MONGODB_URI)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["MONGODB_URI"],
+        message: "MONGODB_URI must start with mongodb:// or mongodb+srv://"
+      });
+    }
+
+    // Validate exact origins (reject wildcards)
+    const origins = data.ALLOWED_ORIGINS.split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    for (const origin of origins) {
+      if (origin === "*" || origin.includes("*")) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["ALLOWED_ORIGINS"],
+          message: `Wildcard origin "${origin}" is forbidden. Provide exact origins only.`
+        });
+        continue;
+      }
+      try {
+        const parsed = new URL(origin);
+        if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["ALLOWED_ORIGINS"],
+            message: `Origin "${origin}" must use http:// or https://`
+          });
+        }
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["ALLOWED_ORIGINS"],
+          message: `Origin "${origin}" is not a valid URL`
+        });
+      }
+    }
+
+    if (isProd) {
+      if (!data.MONGODB_URI) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["MONGODB_URI"],
+          message: "MONGODB_URI is required in production (no local JSON fallback)"
+        });
+      }
+      if (!data.BETTER_AUTH_SECRET || data.BETTER_AUTH_SECRET.length < 32) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["BETTER_AUTH_SECRET"],
+          message: "BETTER_AUTH_SECRET must be at least 32 characters in production"
+        });
+      }
+      if (!data.BETTER_AUTH_URL) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["BETTER_AUTH_URL"],
+          message: "BETTER_AUTH_URL is required in production"
+        });
+      }
+      if (origins.length === 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["ALLOWED_ORIGINS"],
+          message: "ALLOWED_ORIGINS must contain at least one exact origin in production"
+        });
+      }
+    }
+  });
+
+function loadEnv() {
+  const parsed = envSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const details = parsed.error.issues
+      .map((issue) => `  - ${issue.path.join(".") || "env"}: ${issue.message}`)
+      .join("\n");
+    const errorMsg = `[ENV] Invalid backend environment configuration:\n${details}`;
+    console.error(errorMsg);
+    throw new Error(errorMsg);
+  }
+
+  const data = parsed.data;
+  const effectiveAuthSecret =
+    data.BETTER_AUTH_SECRET.length >= 32
+      ? data.BETTER_AUTH_SECRET
+      : crypto.randomBytes(32).toString("hex");
+
+  const effectiveAuthUrl = data.BETTER_AUTH_URL || `http://localhost:${data.PORT}`;
+
+  const allowedOrigins = Array.from(
+    new Set(
+      data.ALLOWED_ORIGINS.split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s) => new URL(s).origin)
+    )
+  );
+
+  if (data.APP_URL) {
+    try {
+      const appOrigin = new URL(data.APP_URL).origin;
+      if (!allowedOrigins.includes(appOrigin)) {
+        allowedOrigins.push(appOrigin);
+      }
+    } catch {
+      // Already validated by schema
+    }
+  }
+
+  const bootstrapAdminEmails = Array.from(
+    new Set(
+      data.ADMIN_EMAILS.split(",")
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+
+  return {
+    ...data,
+    BETTER_AUTH_SECRET: effectiveAuthSecret,
+    BETTER_AUTH_URL: effectiveAuthUrl,
+    allowedOrigins,
+    bootstrapAdminEmails,
+    isProduction: data.NODE_ENV === "production",
+    isDevelopment: data.NODE_ENV === "development",
+    isTest: data.NODE_ENV === "test"
+  };
+}
+
+export const env = loadEnv();
+export type AppEnv = typeof env;
