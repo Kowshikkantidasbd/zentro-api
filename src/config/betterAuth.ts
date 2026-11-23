@@ -104,7 +104,8 @@ export const auth = betterAuth({
         if (
           parsed.hostname === "localhost" ||
           parsed.hostname === "127.0.0.1" ||
-          parsed.hostname.endsWith(".run.app")
+          parsed.hostname.endsWith(".run.app") ||
+          parsed.hostname.endsWith(".vercel.app")
         ) {
           origins.add(parsed.origin);
         }
@@ -117,8 +118,8 @@ export const auth = betterAuth({
   },
   advanced: {
     cookiePrefix: "better-auth",
-    useSecureCookies: env.isProduction,
-    defaultCookieAttributes: env.isProduction
+    useSecureCookies: env.isProduction || Boolean(process.env.VERCEL),
+    defaultCookieAttributes: (env.isProduction || Boolean(process.env.VERCEL))
       ? {
           sameSite: "none",
           secure: true,

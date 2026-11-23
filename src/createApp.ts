@@ -5,6 +5,7 @@ import { toNodeHandler } from "better-auth/node";
 import { env } from "./config/env.js";
 import { createCorsMiddleware } from "./config/cors.js";
 import { auth } from "./config/betterAuth.js";
+import { isMongoConnected, connectMongo } from "./config/db.js";
 import { UPLOADS_DIR } from "./config/database.js";
 import { productRouter, handleListCategories } from "./routes/productRoutes.js";
 import { orderRouter } from "./routes/orderRoutes.js";
@@ -52,7 +53,21 @@ const CUSTOM_AUTH_SUBPATHS = new Set([
 export function registerBackendRoutes(app: Express, options: BackendMountOptions = {}): Express {
   const standalone = options.standalone === true;
 
+  app.set("trust proxy", 1);
   app.disable("x-powered-by");
+
+  // Serverless DB ensure middleware: instant 0ms pass-through on warm lambdas, awaits on cold start
+  app.use(async (_req: Request, _res: Response, next: NextFunction) => {
+    if (isMongoConnected()) {
+      return next();
+    }
+    try {
+      await connectMongo();
+    } catch {
+      // Connect errors are logged in connectMongo; handlers have graceful fallbacks
+    }
+    next();
+  });
 
   // Security headers via Helmet (iframe-safe for preview; strict HSTS in production)
   app.use(
@@ -83,6 +98,24 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
   const corsMiddleware = createCorsMiddleware();
   app.use(corsMiddleware);
   app.options("*", corsMiddleware);
+
+  // Normalize URLs so both /health, /products (root) and /api/health, /api/products work identically
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    const url = req.url;
+    if (
+      url === "/" ||
+      url.startsWith("/?") ||
+      url.startsWith("/api/") ||
+      url === "/api" ||
+      url.startsWith("/api?") ||
+      url.startsWith("/api-explorer") ||
+      url.startsWith("/uploads/")
+    ) {
+      return next();
+    }
+    req.url = `/api${url.startsWith("/") ? url : `/${url}`}`;
+    next();
+  });
 
   // Tiered rate limiters scoped to /api (uses Express req.ip via trust proxy)
   app.use("/api", apiRateLimiter);
@@ -201,7 +234,10 @@ export function createStandaloneApp(): Express {
   return app;
 }
 
-export default {
+export const app = createStandaloneApp();
+
+export default Object.assign(app, {
+  app,
   registerBackendRoutes,
   createStandaloneApp
-};
+});
