@@ -29,6 +29,8 @@ let connectPromise: Promise<Db | null> | null = g.__mongoCache.connectPromise ??
 let connected = Boolean(client && database);
 let indexesReady = g.__mongoCache.indexesReady ?? false;
 let lastError: string | null = g.__mongoCache.lastError ?? null;
+let lastConnectFailureTime = 0;
+const RETRY_COOLDOWN_MS = 20_000;
 
 export const COLLECTIONS = {
   products: "products",
@@ -196,9 +198,10 @@ export async function connectMongo(): Promise<Db | null> {
     return cachedDb;
   }
   if (!env.MONGODB_URI) {
-    if (env.isProduction) {
-      throw new Error("MONGODB_URI is required in production");
-    }
+    return null;
+  }
+  // If recent connection attempt failed within cooldown, do not hang serverless invocation
+  if (Date.now() - lastConnectFailureTime < RETRY_COOLDOWN_MS) {
     return null;
   }
   if (g.__mongoCache?.connectPromise) return g.__mongoCache.connectPromise;
@@ -238,6 +241,7 @@ export async function connectMongo(): Promise<Db | null> {
     } catch (err: any) {
       connected = false;
       database = null;
+      lastConnectFailureTime = Date.now();
       lastError = err?.message || "MongoDB connection failed";
       if (g.__mongoCache) {
         g.__mongoCache.client = null;
@@ -245,9 +249,6 @@ export async function connectMongo(): Promise<Db | null> {
         g.__mongoCache.lastError = lastError;
       }
       console.warn(`[MongoDB] Connection failed: ${lastError}`);
-      if (env.isProduction) {
-        throw err;
-      }
       return null;
     } finally {
       connectPromise = null;

@@ -1,0 +1,4 @@
+server.ts
+docker-compose.yml
+Dockerfile
+.dockerignore

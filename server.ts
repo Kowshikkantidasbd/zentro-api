@@ -21,13 +21,26 @@ async function startServer() {
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
-    const viteConfigPath = path.resolve(process.cwd(), "frontend/vite.config.ts");
-    const vite = await createViteServer({
-      configFile: viteConfigPath,
-      server: { middlewareMode: true },
-      appType: "spa",
-    });
-    app.use(vite.middlewares);
+    const rootFrontendVite = path.resolve(process.cwd(), "frontend/vite.config.ts");
+    const parentFrontendVite = path.resolve(process.cwd(), "../frontend/vite.config.ts");
+    const viteConfigPath = fs.existsSync(rootFrontendVite)
+      ? rootFrontendVite
+      : fs.existsSync(parentFrontendVite)
+      ? parentFrontendVite
+      : null;
+
+    if (viteConfigPath) {
+      try {
+        const vite = await createViteServer({
+          configFile: viteConfigPath,
+          server: { middlewareMode: true },
+          appType: "spa",
+        });
+        app.use(vite.middlewares);
+      } catch (viteErr: any) {
+        console.warn("[Server] Vite dev server warning:", viteErr?.message || viteErr);
+      }
+    }
   } else {
     const rootFrontendDist = path.resolve(process.cwd(), "frontend/dist");
     const fallbackFrontendDist = path.resolve(process.cwd(), "../frontend/dist");
@@ -109,4 +122,8 @@ async function startServer() {
   process.on("SIGTERM", () => void gracefulShutdown("SIGTERM"));
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  void startServer();
+}
+
+export default startServer;

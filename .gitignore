@@ -13,3 +13,5 @@ data/
 *.log
 firebase-debug.log
 .DS_Store
+.vercel
+.env*

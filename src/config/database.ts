@@ -329,10 +329,8 @@ export async function listCollection(
         };
       }
     } catch (err) {
-      if (env.isProduction) throw err;
+      console.warn(`[MongoDB] listCollection ${collectionName} notice:`, err);
     }
-  } else if (env.isProduction) {
-    throw new Error("MongoDB connection required in production");
   }
 
   const localMap = getCollectionMap(collectionName);
@@ -356,10 +354,8 @@ export async function getDocument(
         return { data: null, source: "mongodb" };
       }
     } catch (err) {
-      if (env.isProduction) throw err;
+      console.warn(`[MongoDB] getDocument ${collectionName}/${docId} notice:`, err);
     }
-  } else if (env.isProduction) {
-    throw new Error("MongoDB connection required in production");
   }
 
   const local = getCollectionMap(collectionName).get(docId) || null;
@@ -450,10 +446,8 @@ export async function findOneByField(
         return null;
       }
     } catch (err) {
-      if (env.isProduction) throw err;
+      console.warn(`[MongoDB] findOneByField ${collectionName}/${field} notice:`, err);
     }
-  } else if (env.isProduction) {
-    throw new Error("MongoDB connection required in production");
   }
 
   const map = getCollectionMap(collectionName);

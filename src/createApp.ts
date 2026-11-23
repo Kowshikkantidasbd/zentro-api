@@ -56,13 +56,16 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
 
-  // Serverless DB ensure middleware: instant 0ms pass-through on warm lambdas, awaits on cold start
+  // Serverless DB ensure middleware: instant 0ms pass-through on warm lambdas, capped at 2s on cold start
   app.use(async (_req: Request, _res: Response, next: NextFunction) => {
     if (isMongoConnected()) {
       return next();
     }
     try {
-      await connectMongo();
+      await Promise.race([
+        connectMongo(),
+        new Promise((resolve) => setTimeout(resolve, 2000))
+      ]);
     } catch {
       // Connect errors are logged in connectMongo; handlers have graceful fallbacks
     }
@@ -158,9 +161,9 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
   // Attach authenticated user from Better Auth session cookie or Bearer token
   app.use("/api", verifyToken);
 
-  // Interactive API Explorer disabled in production (Section 9 item 13)
-  if (!env.isProduction) {
-    const sendExplorer = (_req: Request, res: Response) => {
+  // Centralized root & explorer endpoint (handles /, /api, /api-explorer in all environments)
+  const sendRootResponse = (_req: Request, res: Response) => {
+    if (!env.isProduction) {
       const html = renderExplorerHtml({
         standalone,
         totalProducts: DEFAULT_PRODUCTS.length,
@@ -170,21 +173,16 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       return res.send(html);
-    };
-
-    app.get("/api", sendExplorer);
-    app.get("/api-explorer", sendExplorer);
-    if (standalone) {
-      app.get("/", sendExplorer);
     }
-  } else if (standalone) {
-    app.get("/", (_req: Request, res: Response) => {
-      return res.json({
-        success: true,
-        data: { service: "Elora (Digital Shop T.M) Backend API", health: "/api/health" }
-      });
+    return res.json({
+      success: true,
+      data: { service: "Elora (Digital Shop T.M) Backend API", health: "/api/health" }
     });
-  }
+  };
+
+  app.get("/api", sendRootResponse);
+  app.get("/api-explorer", sendRootResponse);
+  app.get("/", sendRootResponse);
 
   // Auth Profile, Addresses, Providers & Password Recovery Routes
   app.use("/api/auth", authRouter);
