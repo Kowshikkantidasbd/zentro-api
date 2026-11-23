@@ -1,0 +1,33 @@
+{
+  "name": "functions",
+  "description": "Cloud Functions for Firebase",
+  "scripts": {
+    "serve": "firebase emulators:start --only functions",
+    "shell": "firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "24"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "@google/genai": "^3.3.0",
+    "firebase-admin": "^13.6.0",
+    "firebase-functions": "^7.0.0",
+    "express": "^4.21.2",
+    "cors": "^2.8.5",
+    "mongodb": "^7.0.0",
+    "compression": "^1.8.0",
+    "helmet": "^8.3.0",
+    "dotenv": "^16.4.7",
+    "zod": "^4.6.7",
+    "better-auth": "^1.7.25",
+    "express-rate-limit": "^8.7.5"
+  },
+  "devDependencies": {
+    "firebase-functions-test": "^3.4.1"
+  },
+  "private": true
+}

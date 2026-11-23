@@ -27,7 +27,13 @@ const optionalUrlSchema = z
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-    PORT: z.coerce.number().int().min(1).max(65535).default(5000),
+    PORT: z.preprocess(
+      (val) => {
+        const n = Number(val);
+        return Number.isFinite(n) ? n : 5000;
+      },
+      z.number().int().min(1).max(65535).default(5000)
+    ),
 
     // MongoDB
     MONGODB_URI: z.string().trim().optional().default(""),
@@ -40,7 +46,10 @@ const envSchema = z
     // Google OAuth & Firebase Auth token verification
     GOOGLE_CLIENT_ID: z.string().trim().optional().default(""),
     GOOGLE_CLIENT_SECRET: z.string().trim().optional().default(""),
-    FIREBASE_PROJECT_ID: z.string().trim().optional().default(""),
+    FIREBASE_PROJECT_ID: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() ? val.trim() : process.env.GCLOUD_PROJECT || "digital-shop-tm-api"),
+      z.string().trim().optional().default("digital-shop-tm-api")
+    ),
 
     // CORS & App URL
     ALLOWED_ORIGINS: z.string().trim().optional().default("http://localhost:3000"),

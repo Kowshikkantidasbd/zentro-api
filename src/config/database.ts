@@ -27,8 +27,13 @@ const STORE_FILE = path.join(DATA_DIR, "store.json");
 const BETTER_AUTH_FILE = path.join(DATA_DIR, "better-auth.json");
 
 function ensureDataDirs() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  } catch {
+    // Cloud Functions has a read-only filesystem outside /tmp.
+    // Silently skip: the app works purely in-memory (local-store fallback).
+  }
 }
 
 // Local Persistent Collection Store (in-memory cache backed by Backend/data/store.json)
@@ -243,7 +248,12 @@ function scheduleStoreFlush() {
   }, 150);
 }
 
-loadStoreFromDisk();
+// Load local store (safe on read-only filesystems: errors are caught inside)
+try {
+  loadStoreFromDisk();
+} catch {
+  // In-memory store only
+}
 
 // Better Auth persistent memory tables
 export interface BetterAuthMemoryTables {
