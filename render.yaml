@@ -1,7 +1,8 @@
 services:
   - type: web
-    name: digital-shop-backend-api
+    name: elora-backend-api
     runtime: node
+    region: singapore
     plan: free
     buildCommand: npm install && npm run build
     startCommand: npm start
@@ -9,15 +10,25 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 5000
-      - key: FIREBASE_PROJECT_ID
-        value: galvanized-correlate-m5gvv
-      - key: ALLOWED_ORIGINS
-        value: https://galvanized-correlate-m5gvv.web.app,https://galvanized-correlate-m5gvv.firebaseapp.com,http://localhost:3000,http://localhost:5173
-      - key: ADMIN_EMAILS
-        value: kowshikkantidas@gmail.com,digitalshoptm.admin@gmail.com,abhimanyudey952@gmail.com
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: digital_shop_tm
       - key: BETTER_AUTH_SECRET
         generateValue: true
       - key: BETTER_AUTH_URL
         sync: false
+      - key: CORS_ORIGINS
+        value: https://digital-shop-tm-api.web.app,https://digital-shop-tm-api.firebaseapp.com
+      - key: FIREBASE_PROJECT_ID
+        value: digital-shop-tm-api
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash

@@ -4,6 +4,7 @@ import { memoryAdapter } from "better-auth/adapters/memory";
 import { bearer } from "better-auth/plugins";
 import { fromNodeHeaders } from "better-auth/node";
 import type { Request } from "express";
+import { env } from "./env.js";
 import {
   loadBetterAuthTables,
   scheduleBetterAuthFlush,
@@ -19,15 +20,8 @@ export const SUPER_ADMIN_EMAILS = (
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
 
-const AUTH_SECRET =
-  process.env.BETTER_AUTH_SECRET ||
-  process.env.SESSION_SECRET ||
-  crypto.randomBytes(32).toString("hex");
-
-const BASE_URL =
-  process.env.BETTER_AUTH_URL ||
-  process.env.APP_URL ||
-  "http://localhost:3000";
+const AUTH_SECRET = env.BETTER_AUTH_SECRET;
+const BASE_URL = env.BETTER_AUTH_URL;
 
 export const hasGoogleOAuth = Boolean(
   process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
@@ -93,41 +87,48 @@ export const auth = betterAuth({
     }
   },
   trustedOrigins: (request) => {
-    const origins = new Set<string>([
-      "http://localhost:3000",
-      "http://127.0.0.1:3000",
-      BASE_URL
-    ]);
+    const origins = new Set<string>([BASE_URL, ...env.allowedOrigins]);
 
-    if (process.env.ALLOWED_ORIGINS) {
-      for (const o of process.env.ALLOWED_ORIGINS.split(",")) {
-        const clean = o.trim();
-        if (clean && clean !== "*") origins.add(clean);
-      }
+    if (!env.isProduction) {
+      origins.add("http://localhost:3000");
+      origins.add("http://localhost:5173");
+      origins.add("http://127.0.0.1:3000");
+      origins.add("http://127.0.0.1:5173");
     }
 
+    // Allow local/preview requests only outside production
     const reqOrigin = request?.headers?.get("origin");
-    if (
-      reqOrigin &&
-      (reqOrigin.startsWith("http://localhost:") ||
-        reqOrigin.startsWith("http://127.0.0.1:") ||
-        reqOrigin.endsWith(".web.app") ||
-        reqOrigin.endsWith(".firebaseapp.com") ||
-        reqOrigin.endsWith(".run.app") ||
-        reqOrigin.endsWith(".vercel.app") ||
-        reqOrigin.endsWith(".onrender.com"))
-    ) {
-      origins.add(reqOrigin);
+    if (!env.isProduction && reqOrigin) {
+      try {
+        const parsed = new URL(reqOrigin);
+        if (
+          parsed.hostname === "localhost" ||
+          parsed.hostname === "127.0.0.1" ||
+          parsed.hostname.endsWith(".run.app")
+        ) {
+          origins.add(parsed.origin);
+        }
+      } catch {
+        // Ignore malformed Origin header
+      }
     }
 
     return Array.from(origins);
   },
   advanced: {
     cookiePrefix: "better-auth",
-    defaultCookieAttributes: {
-      sameSite: "lax",
-      httpOnly: true
-    }
+    useSecureCookies: env.isProduction,
+    defaultCookieAttributes: env.isProduction
+      ? {
+          sameSite: "none",
+          secure: true,
+          httpOnly: true,
+          partitioned: true
+        }
+      : {
+          sameSite: "lax",
+          httpOnly: true
+        }
   },
   databaseHooks: {
     user: {

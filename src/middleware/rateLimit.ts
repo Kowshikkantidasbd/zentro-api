@@ -104,15 +104,6 @@ function buildLimiter(options: {
     standardHeaders: "draft-8",
     legacyHeaders: false,
     store: new MongoRateLimitStore(options.prefix),
-    keyGenerator: (req) => {
-      const forwarded = req.headers["x-forwarded-for"];
-      if (typeof forwarded === "string") {
-        const ip = forwarded.split(",")[0].trim();
-        if (ip) return ip;
-      }
-      return req.ip || req.socket?.remoteAddress || "127.0.0.1";
-    },
-    validate: false,
     skip: (req) => req.method === "OPTIONS",
     handler: (_req, res) => {
       return res.status(429).json({

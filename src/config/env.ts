@@ -27,13 +27,7 @@ const optionalUrlSchema = z
 const envSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-    PORT: z.preprocess(
-      (val) => {
-        const n = Number(val);
-        return Number.isFinite(n) ? n : 5000;
-      },
-      z.number().int().min(1).max(65535).default(5000)
-    ),
+    PORT: z.coerce.number().int().min(1).max(65535).default(5000),
 
     // MongoDB
     MONGODB_URI: z.string().trim().optional().default(""),
@@ -46,13 +40,12 @@ const envSchema = z
     // Google OAuth & Firebase Auth token verification
     GOOGLE_CLIENT_ID: z.string().trim().optional().default(""),
     GOOGLE_CLIENT_SECRET: z.string().trim().optional().default(""),
-    FIREBASE_PROJECT_ID: z.preprocess(
-      (val) => (typeof val === "string" && val.trim() ? val.trim() : process.env.GCLOUD_PROJECT || "digital-shop-tm-api"),
-      z.string().trim().optional().default("digital-shop-tm-api")
-    ),
+    FIREBASE_PROJECT_ID: z.string().trim().optional().default(""),
 
-    // CORS & App URL
-    ALLOWED_ORIGINS: z.string().trim().optional().default("http://localhost:3000"),
+    // CORS & App URL (primary: CORS_ORIGINS; compatible aliases: ALLOWED_ORIGINS, FRONTEND_URL)
+    CORS_ORIGINS: z.string().trim().optional().default(""),
+    ALLOWED_ORIGINS: z.string().trim().optional().default(""),
+    FRONTEND_URL: optionalUrlSchema,
     APP_URL: optionalUrlSchema,
 
     // Admin emails
@@ -73,8 +66,12 @@ const envSchema = z
       });
     }
 
-    // Validate exact origins (reject wildcards)
-    const origins = data.ALLOWED_ORIGINS.split(",")
+    // Validate exact origins across CORS_ORIGINS / ALLOWED_ORIGINS / FRONTEND_URL (reject wildcards)
+    const rawOriginList = [data.CORS_ORIGINS, data.ALLOWED_ORIGINS, data.FRONTEND_URL]
+      .filter(Boolean)
+      .join(",");
+    const origins = rawOriginList
+      .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
 
@@ -82,7 +79,7 @@ const envSchema = z
       if (origin === "*" || origin.includes("*")) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ["ALLOWED_ORIGINS"],
+          path: ["CORS_ORIGINS"],
           message: `Wildcard origin "${origin}" is forbidden. Provide exact origins only.`
         });
         continue;
@@ -92,14 +89,14 @@ const envSchema = z
         if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            path: ["ALLOWED_ORIGINS"],
+            path: ["CORS_ORIGINS"],
             message: `Origin "${origin}" must use http:// or https://`
           });
         }
       } catch {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ["ALLOWED_ORIGINS"],
+          path: ["CORS_ORIGINS"],
           message: `Origin "${origin}" is not a valid URL`
         });
       }
@@ -130,8 +127,8 @@ const envSchema = z
       if (origins.length === 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ["ALLOWED_ORIGINS"],
-          message: "ALLOWED_ORIGINS must contain at least one exact origin in production"
+          path: ["CORS_ORIGINS"],
+          message: "CORS_ORIGINS must contain at least one exact origin in production"
         });
       }
     }
@@ -156,13 +153,24 @@ function loadEnv() {
 
   const effectiveAuthUrl = data.BETTER_AUTH_URL || `http://localhost:${data.PORT}`;
 
+  const combinedOriginRaw = [data.CORS_ORIGINS, data.ALLOWED_ORIGINS, data.FRONTEND_URL]
+    .filter(Boolean)
+    .join(",");
+
+  const fallbackDevOrigins =
+    data.NODE_ENV !== "production" && !combinedOriginRaw
+      ? ["http://localhost:5173", "http://localhost:3000"]
+      : [];
+
   const allowedOrigins = Array.from(
-    new Set(
-      data.ALLOWED_ORIGINS.split(",")
+    new Set([
+      ...combinedOriginRaw
+        .split(",")
         .map((s) => s.trim())
         .filter(Boolean)
-        .map((s) => new URL(s).origin)
-    )
+        .map((s) => new URL(s).origin),
+      ...fallbackDevOrigins
+    ])
   );
 
   if (data.APP_URL) {

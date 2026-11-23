@@ -166,12 +166,3 @@ const config   = await fetch(`${API_BASE}/api/site-config`).then(r => r.json());
 | `POST` | `/api/gemini/product-chat` | AI প্রোডাক্ট স্পেশালিস্ট চ্যাট |
 | `GET` | `/api/health` | সার্ভার হেলথ ও Better Auth স্ট্যাটাস |
 | `GET` | `/api/time` | সিঙ্ক করা UTC ও Asia/Dhaka সার্ভার সময় |
-
----
-## Standalone run (alada zip)
-```
-cp .env.example .env     # MONGODB_URI, BETTER_AUTH_SECRET, GEMINI_API_KEY ityadi dao
-npm install
-npm run dev              # http://localhost:5000
-```
-Frontend alada zip (`elora-frontend`) theke chalate hobe; shetar `/api` request backend-e (port 5000) proxy hoy.

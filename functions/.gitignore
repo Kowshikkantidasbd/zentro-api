@@ -1,5 +1,10 @@
 node_modules/
-*.local
+lib/
 .env
 .env.*
+!.env.example
+.secret.local
 *.log
+firebase-debug.log
+firebase-debug.*.log
+.DS_Store
