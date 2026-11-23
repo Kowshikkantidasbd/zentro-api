@@ -1,4 +1,4 @@
-import type { Request, Response } from "express";
+import express, { Request, Response } from "express";
 import app from "../src/createApp.js";
 
 export default function handler(req: Request, res: Response) {

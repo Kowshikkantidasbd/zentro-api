@@ -1,10 +1,9 @@
 import "./config/env.js";
+import express from "express";
 import http from "http";
 import { env } from "./config/env.js";
 import { connectMongo, closeMongo } from "./config/db.js";
-import { createStandaloneApp } from "./app.js";
-
-const app = createStandaloneApp();
+import { createStandaloneApp, app } from "./app.js";
 
 let server: http.Server | null = null;
 let shuttingDown = false;

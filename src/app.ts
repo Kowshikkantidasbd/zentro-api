@@ -1,7 +1,16 @@
-export {
+import express, { Express } from "express";
+import app, {
   registerBackendRoutes,
   createStandaloneApp,
   type BackendMountOptions
 } from "./createApp.js";
+
+export {
+  registerBackendRoutes,
+  createStandaloneApp,
+  type BackendMountOptions,
+  app
+};
 export { connectMongo, closeMongo } from "./config/db.js";
-export { default } from "./createApp.js";
+export default app;
+
