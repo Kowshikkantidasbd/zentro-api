@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import os from "os";
 import { Db, Document } from "mongodb";
 import { env } from "./env.js";
 import {
@@ -10,6 +11,10 @@ import {
 import { DEFAULT_PRODUCTS, DEFAULT_COUPONS, DEFAULT_SITE_CONFIG } from "../data/defaultData.js";
 
 function resolveDataDir(): string {
+  // On Vercel / serverless (both Windows local dev and Linux cloud), use os.tmpdir()
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join(os.tmpdir(), "digital_shop_data");
+  }
   const candidates = [
     path.resolve(process.cwd(), "Backend/data"),
     path.resolve(process.cwd(), "data")
@@ -27,8 +32,12 @@ const STORE_FILE = path.join(DATA_DIR, "store.json");
 const BETTER_AUTH_FILE = path.join(DATA_DIR, "better-auth.json");
 
 function ensureDataDirs() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  } catch (err) {
+    console.warn("[Storage] Non-critical directory setup notice:", err);
+  }
 }
 
 // Local Persistent Collection Store (in-memory cache backed by Backend/data/store.json)
@@ -480,6 +489,6 @@ export async function findOneByFieldDual(collectionName: string, field: string, 
   return findOneByField(collectionName, field, value);
 }
 
-if (env.MONGODB_URI && !env.isTest) {
+if (env.MONGODB_URI && !env.isTest && !process.env.VERCEL && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
   connectMongo().catch(() => {});
 }

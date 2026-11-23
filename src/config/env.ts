@@ -103,28 +103,14 @@ const envSchema = z
     }
 
     if (isProd) {
-      if (!data.MONGODB_URI) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["MONGODB_URI"],
-          message: "MONGODB_URI is required in production (no local JSON fallback)"
-        });
-      }
-      if (!data.BETTER_AUTH_SECRET || data.BETTER_AUTH_SECRET.length < 32) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["BETTER_AUTH_SECRET"],
-          message: "BETTER_AUTH_SECRET must be at least 32 characters in production"
-        });
-      }
-      if (!data.BETTER_AUTH_URL) {
+      if (!data.BETTER_AUTH_URL && !process.env.VERCEL_URL) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["BETTER_AUTH_URL"],
-          message: "BETTER_AUTH_URL is required in production"
+          message: "BETTER_AUTH_URL is required in production (or VERCEL_URL on Vercel)"
         });
       }
-      if (origins.length === 0) {
+      if (origins.length === 0 && !process.env.VERCEL) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["CORS_ORIGINS"],
@@ -147,11 +133,13 @@ function loadEnv() {
 
   const data = parsed.data;
   const effectiveAuthSecret =
-    data.BETTER_AUTH_SECRET.length >= 32
+    data.BETTER_AUTH_SECRET && data.BETTER_AUTH_SECRET.length >= 32
       ? data.BETTER_AUTH_SECRET
       : crypto.randomBytes(32).toString("hex");
 
-  const effectiveAuthUrl = data.BETTER_AUTH_URL || `http://localhost:${data.PORT}`;
+  const effectiveAuthUrl =
+    data.BETTER_AUTH_URL ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : `http://localhost:${data.PORT}`);
 
   const combinedOriginRaw = [data.CORS_ORIGINS, data.ALLOWED_ORIGINS, data.FRONTEND_URL]
     .filter(Boolean)

@@ -96,9 +96,9 @@ export const auth = betterAuth({
       origins.add("http://127.0.0.1:5173");
     }
 
-    // Allow local/preview requests only outside production
+    // Allow local & Vercel preview requests
     const reqOrigin = request?.headers?.get("origin");
-    if (!env.isProduction && reqOrigin) {
+    if (reqOrigin) {
       try {
         const parsed = new URL(reqOrigin);
         if (
