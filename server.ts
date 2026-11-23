@@ -1,9 +1,9 @@
-import "./src/config/env";
+import "./src/config/env.js";
 import express from "express";
 import path from "path";
 import fs from "fs";
-import app from "./src/createApp";
-import { connectMongo, closeMongo } from "./src/config/db";
+import app from "./src/createApp.js";
+import { connectMongo, closeMongo } from "./src/config/db.js";
 
 async function startServer() {
   await connectMongo().catch((err) => {

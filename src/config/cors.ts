@@ -130,8 +130,10 @@ export function buildCorsOptions(req?: Request): CorsOptions {
   };
 }
 
+const corsFn: any = (cors as any).default || cors;
+
 export function createCorsMiddleware() {
-  return cors((req, callback) => {
+  return corsFn((req: any, callback: any) => {
     callback(null, buildCorsOptions(req as Request));
   });
 }

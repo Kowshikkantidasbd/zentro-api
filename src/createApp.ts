@@ -1,6 +1,10 @@
 import express, { Express, Request, Response, NextFunction } from "express";
 import compression from "compression";
 import helmet from "helmet";
+
+const expressFn: any = (express as any).default || express;
+const compressionMiddleware: any = (compression as any).default || compression;
+const helmetMiddleware: any = (helmet as any).default || helmet;
 import { env } from "./config/env.js";
 import { createCorsMiddleware } from "./config/cors.js";
 import { auth } from "./config/betterAuth.js";
@@ -81,7 +85,7 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
 
   // Security headers via Helmet (iframe-safe for preview; strict HSTS in production)
   app.use(
-    helmet({
+    helmetMiddleware({
       contentSecurityPolicy: false,
       frameguard: false,
       crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
@@ -93,10 +97,10 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
 
   // Compression (disabled on SSE streams so chunks flush with 0ms delay)
   app.use(
-    compression({
+    compressionMiddleware({
       filter: (req, res) => {
         if (req.path.includes("/stream")) return false;
-        return compression.filter(req, res);
+        return compressionMiddleware.filter ? compressionMiddleware.filter(req, res) : true;
       }
     })
   );
@@ -151,22 +155,22 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
   });
 
   // Larger body parser scoped strictly to upload route (5mb); 100kb default everywhere else
-  const uploadBodyParser = express.json({ limit: "5mb" });
-  const defaultBodyParser = express.json({ limit: "100kb" });
+  const uploadBodyParser = expressFn.json({ limit: "5mb" });
+  const defaultBodyParser = expressFn.json({ limit: "100kb" });
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.path === "/api/uploads" || req.path.startsWith("/api/uploads/")) {
       return uploadBodyParser(req, res, next);
     }
     return defaultBodyParser(req, res, next);
   });
-  app.use(express.urlencoded({ extended: true, limit: "100kb" }));
+  app.use(expressFn.urlencoded({ extended: true, limit: "100kb" }));
 
   // Block MongoDB operator injection ($gt, $ne, etc.) on API routes
   app.use("/api", sanitizeNoSqlMiddleware);
 
   // Serve locally uploaded media files in non-production
   if (!env.isProduction) {
-    app.use("/uploads", express.static(UPLOADS_DIR, { maxAge: "30d" }));
+    app.use("/uploads", expressFn.static(UPLOADS_DIR, { maxAge: "30d" }));
   }
 
   // Attach authenticated user from Better Auth session cookie or Bearer token
@@ -235,7 +239,7 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
 }
 
 export function createStandaloneApp(): Express {
-  const app = express();
+  const app = expressFn();
   app.set("trust proxy", 1);
   registerBackendRoutes(app, { standalone: true });
   app.use(notFoundHandler);

@@ -1,6 +1,8 @@
 import rateLimit, { type Store, type IncrementResponse, type Options } from "express-rate-limit";
 import { COLLECTIONS, getCollection } from "../config/db.js";
 
+const rateLimitFn: any = (rateLimit as any).default || (rateLimit as any).rateLimit || rateLimit;
+
 /**
  * Hybrid MongoDB + in-memory rate-limit store for express-rate-limit.
  * - Uses atomic MongoDB `findOneAndUpdate` with a TTL index when MongoDB is connected.
@@ -98,7 +100,7 @@ function buildLimiter(options: {
   limit: number;
   message: string;
 }) {
-  return rateLimit({
+  return rateLimitFn({
     windowMs: options.windowMs,
     limit: options.limit,
     standardHeaders: "draft-8",
