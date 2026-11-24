@@ -1,11 +1,14 @@
 {
   "version": 2,
+  "routes": [
+    { "src": "/api/(.*)", "dest": "/api/index.ts" }
+  ],
   "functions": {
-    "src/app.ts": {
+    "api/index.ts": {
       "maxDuration": 15,
       "memory": 1024
     },
-    "api/index.ts": {
+    "src/app.ts": {
       "maxDuration": 15,
       "memory": 1024
     }
