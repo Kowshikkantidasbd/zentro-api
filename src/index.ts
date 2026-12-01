@@ -1,11 +1,12 @@
 import "./config/env.js";
 import http from "http";
-import express from "express";
+import express, { type Express } from "express";
 import { env } from "./config/env.js";
 import { connectMongo, closeMongo } from "./config/db.js";
 import { createStandaloneApp, normalizeApiUrl, ensureDatabaseMiddleware } from "./app.js";
 
-const app = express();
+const expressFn: any = (express as any).default || express;
+const app: Express = expressFn();
 app.set("trust proxy", 1);
 app.use((req, _res, next) => {
   normalizeApiUrl(req);

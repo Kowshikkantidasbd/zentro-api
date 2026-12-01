@@ -115,9 +115,11 @@ export function buildCorsOptions(req?: Request): CorsOptions {
   };
 }
 
+const corsFn: any = (cors as any).default || cors;
+
 export function createCorsMiddleware() {
-  return cors((req, callback) => {
-    callback(null, buildCorsOptions(req as Request));
+  return corsFn((req: Request, callback: (err: Error | null, options?: CorsOptions) => void) => {
+    callback(null, buildCorsOptions(req));
   });
 }
 

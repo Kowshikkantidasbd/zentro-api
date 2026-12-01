@@ -180,6 +180,9 @@ class MongoRateLimitStore implements Store {
   }
 }
 
+const rateLimitFn: any =
+  (rateLimit as any).default || (rateLimit as any).rateLimit || rateLimit;
+
 function buildLimiter(options: {
   prefix: string;
   windowMs: number;
@@ -187,7 +190,7 @@ function buildLimiter(options: {
   message: string;
   useMongo?: boolean;
 }) {
-  return rateLimit({
+  return rateLimitFn({
     windowMs: options.windowMs,
     limit: options.limit,
     standardHeaders: "draft-8",
