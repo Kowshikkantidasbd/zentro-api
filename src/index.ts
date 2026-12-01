@@ -1,9 +1,10 @@
 import "./config/env.js";
-import express from "express";
 import http from "http";
 import { env } from "./config/env.js";
 import { connectMongo, closeMongo } from "./config/db.js";
-import { createStandaloneApp, app } from "./app.js";
+import { createStandaloneApp } from "./app.js";
+
+const app = createStandaloneApp();
 
 let server: http.Server | null = null;
 let shuttingDown = false;
@@ -45,7 +46,7 @@ async function bootstrap() {
 
   server = app.listen(env.PORT, "0.0.0.0", () => {
     console.log("=======================================================");
-    console.log(`Elora (Digital Shop T.M) Backend API running on port ${env.PORT}`);
+    console.log(`Zentro Backend API running on port ${env.PORT}`);
     console.log(`Environment:    ${env.NODE_ENV}`);
     console.log(`Health Check:   http://localhost:${env.PORT}/api/health`);
     if (!env.isProduction) {

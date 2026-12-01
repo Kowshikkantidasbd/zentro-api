@@ -24,7 +24,7 @@ healthRouter.get("/health", async (_req: Request, res: Response) => {
     betterAuthEnabled: true,
     corsEnabled: true,
     version: "2.1.0",
-    service: "Elora (Digital Shop T.M) Backend API"
+    service: "Zentro Backend API"
   };
 
   return res.status(healthy ? 200 : 503).json({
@@ -56,6 +56,59 @@ healthRouter.get("/time", (_req: Request, res: Response) => {
   });
 });
 
+// GET /api/bootstrap - Single-roundtrip storefront hydration (products + config + public coupons + time)
+healthRouter.get("/bootstrap", async (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+  try {
+    const [prodRes, coupons, cfgRes] = await Promise.all([
+      getMergedProducts(),
+      getAllCoupons(),
+      getLiveSiteConfig()
+    ]);
+
+    const visibleProducts = prodRes.products
+      .filter((p) => !p.isDeleted && (!p.status || p.status === "approved"))
+      .sort((a, b) => (b.isSponsored ? 1 : 0) - (a.isSponsored ? 1 : 0));
+
+    const todayDhaka = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Dhaka",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(new Date());
+
+    const publicCoupons = coupons
+      .filter(
+        (c: any) =>
+          (c.status === "active" || c.active === true) &&
+          !c.isSecret &&
+          (!c.validFrom || c.validFrom <= todayDhaka) &&
+          (!c.validUntil || c.validUntil >= todayDhaka) &&
+          (!c.usageLimit || (Number(c.usage) || 0) < Number(c.usageLimit))
+      )
+      .map((c: any) => ({
+        id: c.id || c.code,
+        code: c.code,
+        discountType: c.discountType,
+        discount: c.discount,
+        maxDiscount: c.maxDiscount,
+        minSpend: c.minSpend,
+        validUntil: c.validUntil
+      }));
+
+    return res.json({
+      success: true,
+      serverTime: Date.now(),
+      config: cfgRes.config,
+      products: visibleProducts,
+      coupons: publicCoupons
+    });
+  } catch (err: any) {
+    console.error("[Bootstrap] /api/bootstrap error:", err);
+    return res.status(500).json({ success: false, error: "Failed to bootstrap storefront" });
+  }
+});
+
 // GET /api/overview - Aggregated live overview of all store data & endpoints
 healthRouter.get("/overview", async (_req: Request, res: Response) => {
   try {
@@ -72,7 +125,7 @@ healthRouter.get("/overview", async (_req: Request, res: Response) => {
 
     return res.json({
       success: true,
-      service: "Digital Shop T.M Live Data API",
+      service: "Zentro Live Data API",
       mongoConnected: isMongoConnected(),
       betterAuthEnabled: true,
       dataSources: {
@@ -86,7 +139,7 @@ healthRouter.get("/overview", async (_req: Request, res: Response) => {
         activeCoupons: activeCoupons.length,
         registeredShops: shopsRes.docs.length,
         customerReviews: reviewsRes.docs.length,
-        siteName: cfgRes.config?.siteName || "Digital Shop T.M",
+        siteName: cfgRes.config?.siteName || "Zentro",
         currency: cfgRes.config?.currencyCode || "BDT"
       },
       endpoints: [

@@ -2,35 +2,37 @@ import { MongoClient, Db, Document, Collection } from "mongodb";
 import { env } from "./env.js";
 
 interface GlobalMongoCache {
-  client?: MongoClient | null;
-  database?: Db | null;
-  connectPromise?: Promise<Db | null> | null;
-  indexesReady?: boolean;
-  lastError?: string | null;
+  client: MongoClient | null;
+  database: Db | null;
+  connectPromise: Promise<Db | null> | null;
+  connected: boolean;
+  indexesReady: boolean;
+  lastError: string | null;
+  lastFailedAt: number;
 }
 
-const g = globalThis as typeof globalThis & {
-  __mongoCache?: GlobalMongoCache;
-};
+declare global {
+  // eslint-disable-next-line no-var
+  var __eloraMongoCache: GlobalMongoCache | undefined;
+}
 
-if (!g.__mongoCache) {
-  g.__mongoCache = {
+const mongoCache: GlobalMongoCache =
+  globalThis.__eloraMongoCache ??
+  (globalThis.__eloraMongoCache = {
     client: null,
     database: null,
     connectPromise: null,
+    connected: false,
     indexesReady: false,
-    lastError: null
-  };
-}
+    lastError: null,
+    lastFailedAt: 0
+  });
 
-let client: MongoClient | null = g.__mongoCache.client ?? null;
-let database: Db | null = g.__mongoCache.database ?? null;
-let connectPromise: Promise<Db | null> | null = g.__mongoCache.connectPromise ?? null;
-let connected = Boolean(client && database);
-let indexesReady = g.__mongoCache.indexesReady ?? false;
-let lastError: string | null = g.__mongoCache.lastError ?? null;
-let lastConnectFailureTime = 0;
-const RETRY_COOLDOWN_MS = 20_000;
+const MONGO_RETRY_COOLDOWN_MS = env.isProduction ? 5_000 : 30_000;
+
+const isServerlessRuntime = Boolean(
+  process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.FUNCTION_TARGET
+);
 
 export const COLLECTIONS = {
   products: "products",
@@ -81,10 +83,10 @@ const UNIQUE_ID_COLLECTIONS: CollectionName[] = [
 ];
 
 /**
- * Creates all required MongoDB indexes idempotently at startup.
+ * Creates all required MongoDB indexes idempotently once per warm container.
  */
 export async function ensureIndexes(db: Db): Promise<void> {
-  if (indexesReady || g.__mongoCache?.indexesReady) return;
+  if (mongoCache.indexesReady) return;
 
   const indexTasks: Promise<unknown>[] = [
     // Unique string `id` indexes across domain collections
@@ -177,105 +179,98 @@ export async function ensureIndexes(db: Db): Promise<void> {
     console.log(`[MongoDB] Startup indexes verified (${indexTasks.length} indexes)`);
   }
 
-  indexesReady = true;
-  if (g.__mongoCache) {
-    g.__mongoCache.indexesReady = true;
-  }
+  mongoCache.indexesReady = true;
 }
 
 /**
- * Connects the shared pooled MongoClient and initializes startup indexes.
+ * Connects the globally cached pooled MongoClient and initializes startup indexes once.
+ * Reuses the warm connection across serverless invocations (Vercel) and long-lived servers (Render).
  * In production, throws if MongoDB is unavailable.
- * Caches client and database on globalThis for reuse across serverless invocations.
  */
 export async function connectMongo(): Promise<Db | null> {
-  const cachedDb = g.__mongoCache?.database || database;
-  const cachedClient = g.__mongoCache?.client || client;
-  if (cachedDb && cachedClient) {
-    client = cachedClient;
-    database = cachedDb;
-    connected = true;
-    return cachedDb;
-  }
+  if (mongoCache.database && mongoCache.connected) return mongoCache.database;
   if (!env.MONGODB_URI) {
+    if (env.isProduction) {
+      throw new Error("MONGODB_URI is required in production");
+    }
     return null;
   }
-  // If recent connection attempt failed within cooldown, do not hang serverless invocation
-  if (Date.now() - lastConnectFailureTime < RETRY_COOLDOWN_MS) {
-    return null;
-  }
-  if (g.__mongoCache?.connectPromise) return g.__mongoCache.connectPromise;
-  if (connectPromise) return connectPromise;
+  if (mongoCache.connectPromise) return mongoCache.connectPromise;
 
-  const promise = (async () => {
+  // Fail fast if a recent connection attempt just failed so requests don't stall 3-5s each
+  if (
+    mongoCache.lastFailedAt > 0 &&
+    Date.now() - mongoCache.lastFailedAt < MONGO_RETRY_COOLDOWN_MS
+  ) {
+    if (env.isProduction) {
+      throw new Error(mongoCache.lastError || "MongoDB temporarily unavailable");
+    }
+    return null;
+  }
+
+  mongoCache.connectPromise = (async () => {
+    let mongoClient: MongoClient | null = null;
     try {
-      const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
-      const mongoClient = new MongoClient(env.MONGODB_URI, {
-        maxPoolSize: isServerless ? 10 : 20,
-        minPoolSize: isServerless ? 0 : 2,
-        serverSelectionTimeoutMS: 5000,
-        connectTimeoutMS: 5000,
-        maxIdleTimeMS: isServerless ? 15000 : 60000
+      mongoClient = new MongoClient(env.MONGODB_URI, {
+        maxPoolSize: isServerlessRuntime ? 10 : 25,
+        minPoolSize: isServerlessRuntime ? 0 : 2,
+        maxIdleTimeMS: isServerlessRuntime ? 30_000 : 60_000,
+        serverSelectionTimeoutMS: isServerlessRuntime ? 3500 : env.isProduction ? 5000 : 2000,
+        connectTimeoutMS: isServerlessRuntime ? 3500 : env.isProduction ? 5000 : 2000,
+        socketTimeoutMS: 10_000,
+        compressors: ["zlib"]
       });
 
       await mongoClient.connect();
       const db = mongoClient.db(env.MONGODB_DB_NAME);
       await db.command({ ping: 1 });
 
-      client = mongoClient;
-      database = db;
-      connected = true;
-      lastError = null;
+      mongoCache.client = mongoClient;
+      mongoCache.database = db;
+      mongoCache.connected = true;
+      mongoCache.lastError = null;
+      mongoCache.lastFailedAt = 0;
 
-      if (g.__mongoCache) {
-        g.__mongoCache.client = mongoClient;
-        g.__mongoCache.database = db;
-        g.__mongoCache.lastError = null;
-      }
-
-      console.log(`[MongoDB] Connected (pooled, cached) to database "${env.MONGODB_DB_NAME}"`);
-      await ensureIndexes(db).catch((idxErr) => {
-        console.warn("[MongoDB] Index setup warning:", idxErr?.message || idxErr);
+      console.log(
+        `[MongoDB] Connected (${isServerlessRuntime ? "serverless-cached" : "pooled"}) to database "${env.MONGODB_DB_NAME}"`
+      );
+      // Run index creation in background so cold starts respond immediately
+      void ensureIndexes(db).catch((idxErr) => {
+        console.warn("[MongoDB] Background index init warning:", idxErr?.message || idxErr);
       });
       return db;
     } catch (err: any) {
-      connected = false;
-      database = null;
-      lastConnectFailureTime = Date.now();
-      lastError = err?.message || "MongoDB connection failed";
-      if (g.__mongoCache) {
-        g.__mongoCache.client = null;
-        g.__mongoCache.database = null;
-        g.__mongoCache.lastError = lastError;
+      if (mongoClient) {
+        await mongoClient.close().catch(() => {});
       }
-      console.warn(`[MongoDB] Connection failed: ${lastError}`);
+      mongoCache.client = null;
+      mongoCache.connected = false;
+      mongoCache.database = null;
+      mongoCache.lastError = err?.message || "MongoDB connection failed";
+      mongoCache.lastFailedAt = Date.now();
+      console.warn(`[MongoDB] Connection failed: ${mongoCache.lastError}`);
+      if (env.isProduction) {
+        throw err;
+      }
       return null;
     } finally {
-      connectPromise = null;
-      if (g.__mongoCache) {
-        g.__mongoCache.connectPromise = null;
-      }
+      mongoCache.connectPromise = null;
     }
   })();
 
-  connectPromise = promise;
-  if (g.__mongoCache) {
-    g.__mongoCache.connectPromise = promise;
-  }
-  return promise;
+  return mongoCache.connectPromise;
 }
 
 export function getMongoClient(): MongoClient | null {
-  return g.__mongoCache?.client || (connected ? client : null);
+  return mongoCache.connected ? mongoCache.client : null;
 }
 
 export function getMongoDbSync(): Db | null {
-  return g.__mongoCache?.database || (connected ? database : null);
+  return mongoCache.connected ? mongoCache.database : null;
 }
 
 export async function getMongoDb(): Promise<Db | null> {
-  const existing = g.__mongoCache?.database || (database && connected ? database : null);
-  if (existing) return existing;
+  if (mongoCache.database && mongoCache.connected) return mongoCache.database;
   return connectMongo();
 }
 
@@ -288,38 +283,30 @@ export async function requireMongoDb(): Promise<Db> {
 }
 
 export function getCollection<T extends Document = Document>(name: CollectionName | string): Collection<T> | null {
-  const db = g.__mongoCache?.database || database;
-  if (!db) return null;
-  return db.collection<T>(name);
+  if (!mongoCache.database || !mongoCache.connected) return null;
+  return mongoCache.database.collection<T>(name);
 }
 
 export function isMongoConnected(): boolean {
-  return Boolean(
-    (g.__mongoCache?.client && g.__mongoCache?.database) ||
-    (connected && Boolean(database))
-  );
+  return mongoCache.connected && Boolean(mongoCache.database);
 }
 
 export async function pingMongo(): Promise<{ ok: boolean; latencyMs: number | null; error?: string }> {
-  const db = g.__mongoCache?.database || database;
-  if (!db || !isMongoConnected()) {
+  if (!mongoCache.database || !mongoCache.connected) {
     return {
       ok: false,
       latencyMs: null,
-      error: lastError || (env.MONGODB_URI ? "Not connected" : "MONGODB_URI not configured")
+      error: mongoCache.lastError || (env.MONGODB_URI ? "Not connected" : "MONGODB_URI not configured")
     };
   }
   const start = Date.now();
   try {
-    await db.command({ ping: 1 });
+    await mongoCache.database.command({ ping: 1 });
     return { ok: true, latencyMs: Date.now() - start };
   } catch (err: any) {
-    connected = false;
-    lastError = err?.message || "Ping failed";
-    if (g.__mongoCache) {
-      g.__mongoCache.lastError = lastError;
-    }
-    return { ok: false, latencyMs: null, error: lastError };
+    mongoCache.connected = false;
+    mongoCache.lastError = err?.message || "Ping failed";
+    return { ok: false, latencyMs: null, error: mongoCache.lastError };
   }
 }
 
@@ -328,7 +315,7 @@ export async function getDbHealth() {
   return {
     connected: ping.ok,
     dbName: env.MONGODB_DB_NAME,
-    indexesReady: Boolean(indexesReady || g.__mongoCache?.indexesReady),
+    indexesReady: mongoCache.indexesReady,
     latencyMs: ping.latencyMs,
     mode: ping.ok ? "mongodb" : env.isProduction ? "disconnected" : "local-dev-fallback",
     ...(ping.error && !env.isProduction ? { notice: ping.error } : {})
@@ -336,25 +323,18 @@ export async function getDbHealth() {
 }
 
 export async function closeMongo(): Promise<void> {
-  const targetClient = g.__mongoCache?.client || client;
-  if (targetClient) {
+  if (mongoCache.client) {
     try {
-      await targetClient.close();
+      await mongoCache.client.close();
       console.log("[MongoDB] Connection pool closed gracefully");
     } catch (err) {
       console.error("[MongoDB] Error closing connection:", err);
     } finally {
-      client = null;
-      database = null;
-      connected = false;
-      indexesReady = false;
-      if (g.__mongoCache) {
-        g.__mongoCache.client = null;
-        g.__mongoCache.database = null;
-        g.__mongoCache.connectPromise = null;
-        g.__mongoCache.indexesReady = false;
-        g.__mongoCache.lastError = null;
-      }
+      mongoCache.client = null;
+      mongoCache.database = null;
+      mongoCache.connectPromise = null;
+      mongoCache.connected = false;
+      mongoCache.indexesReady = false;
     }
   }
 }

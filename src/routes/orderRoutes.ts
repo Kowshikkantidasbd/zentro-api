@@ -74,14 +74,28 @@ export async function calculateOrderPricingServer(
   paymentMethod: string = "cod",
   address?: { division?: string; district?: string; fullAddress?: string }
 ) {
+  const cleanCode = couponCode && typeof couponCode === "string" ? couponCode.trim().toUpperCase() : "";
+
+  const [productDocs, couponRes, configRes] = await Promise.all([
+    Promise.all(
+      items.map((item) => {
+        const rawId = item?.productId || item?.product?.id || item?.id;
+        return getDocument("products", String(rawId));
+      })
+    ),
+    cleanCode ? getDocument("coupons", cleanCode) : Promise.resolve({ data: null, source: "none" }),
+    getLiveSiteConfig()
+  ]);
+
   let calculatedSubtotal = 0;
   const verifiedItems: any[] = [];
 
-  for (const item of items) {
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
     const rawId = item?.productId || item?.product?.id || item?.id;
     const productId = String(rawId);
 
-    const { data: dbProd } = await getDocument("products", productId);
+    const dbProd = productDocs[i]?.data;
     const catalogProduct: any =
       dbProd || DEFAULT_PRODUCTS.find((p: any) => String(p.id) === productId) || null;
 
@@ -125,9 +139,8 @@ export async function calculateOrderPricingServer(
   let verifiedCoupon: any = null;
   let couponFreeShipping = false;
 
-  if (couponCode && typeof couponCode === "string") {
-    const cleanCode = couponCode.trim().toUpperCase();
-    const { data: remoteCoupon } = await getDocument("coupons", cleanCode);
+  if (cleanCode) {
+    const remoteCoupon = couponRes?.data;
     const foundCoupon =
       remoteCoupon ||
       DEFAULT_COUPONS.find(
@@ -163,8 +176,7 @@ export async function calculateOrderPricingServer(
     }
   }
 
-  const { config } = await getLiveSiteConfig();
-  const siteCfg = config || DEFAULT_SITE_CONFIG;
+  const siteCfg = configRes.config || DEFAULT_SITE_CONFIG;
 
   const deliveryZone = resolveDeliveryZone(deliveryRegion, address);
 
@@ -332,37 +344,45 @@ async function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       serverVerified: true
     };
 
-    // Decrement product stock cleanly
-    for (const item of pricing.verifiedItems) {
-      const { data: prod } = await getDocument("products", String(item.productId));
-      if (prod) {
-        const nextStock = Math.max(0, (Number(prod.stock ?? 50)) - item.quantity);
-        const nextSold = (Number(prod.soldCount) || 0) + item.quantity;
-        await upsertDocument("products", String(item.productId), {
-          stock: nextStock,
-          soldCount: nextSold,
-          updatedAt: new Date().toISOString()
-        });
-      }
-    }
+    // Decrement product stock, increment coupon usage, save order & bind payment in parallel
+    const nowIso = new Date().toISOString();
+    const postWriteTasks: Promise<unknown>[] = [
+      upsertDocument("orders", orderId, verifiedOrder),
+      ...pricing.verifiedItems.map(async (item) => {
+        const { data: prod } = await getDocument("products", String(item.productId));
+        if (prod) {
+          const nextStock = Math.max(0, Number(prod.stock ?? 50) - item.quantity);
+          const nextSold = (Number(prod.soldCount) || 0) + item.quantity;
+          await upsertDocument("products", String(item.productId), {
+            stock: nextStock,
+            soldCount: nextSold,
+            updatedAt: nowIso
+          });
+        }
+      })
+    ];
 
-    // Increment coupon usage cleanly
     if (pricing.couponApplied) {
       const codeUpper = pricing.couponApplied.toUpperCase();
-      const { data: coup } = await getDocument("coupons", codeUpper);
-      if (coup) {
-        await upsertDocument("coupons", codeUpper, {
-          usage: (Number(coup.usage) || 0) + 1,
-          totalDiscountGiven: (Number(coup.totalDiscountGiven) || 0) + pricing.discount,
-          updatedAt: new Date().toISOString()
-        });
-      }
+      postWriteTasks.push(
+        (async () => {
+          const { data: coup } = await getDocument("coupons", codeUpper);
+          if (coup) {
+            await upsertDocument("coupons", codeUpper, {
+              usage: (Number(coup.usage) || 0) + 1,
+              totalDiscountGiven: (Number(coup.totalDiscountGiven) || 0) + pricing.discount,
+              updatedAt: nowIso
+            });
+          }
+        })()
+      );
     }
 
-    await upsertDocument("orders", orderId, verifiedOrder);
     if (paymentId) {
-      await markPaymentBoundToOrder(String(paymentId), orderId);
+      postWriteTasks.push(markPaymentBoundToOrder(String(paymentId), orderId));
     }
+
+    await Promise.all(postWriteTasks);
 
     return res.status(201).json({
       success: true,
@@ -477,7 +497,7 @@ orderRouter.get("/invoice/:orderId", async (req: Request, res: Response) => {
 
     if (req.query.format === "html") {
       const { config: storeCfg } = await getLiveSiteConfig();
-      const storeName = storeCfg?.siteName || "Digital Shop T.M";
+      const storeName = storeCfg?.siteName || "Zentro";
       const storeAddr = storeCfg?.officeAddress || "Suite 6B, Navana Tower, 45 Gulshan Avenue, Dhaka-1212";
       const storePhone = storeCfg?.hotlinePhone || "+880 9612-880000";
       const items = Array.isArray(foundOrder.items) ? foundOrder.items : [];

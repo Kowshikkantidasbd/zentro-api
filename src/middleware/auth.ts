@@ -9,9 +9,23 @@ export interface AuthenticatedRequest extends Request {
   bearerToken?: string;
 }
 
+/**
+ * Fast-path token/session verifier:
+ * Immediately skips Better Auth + DB lookup on anonymous public requests
+ * (zero Cookie & zero Authorization header) so catalog/config APIs respond in <1ms.
+ */
 export async function verifyToken(req: AuthenticatedRequest, _res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
-  if (authHeader?.startsWith("Bearer ")) {
+  const cookieHeader = req.headers.cookie;
+
+  const hasBearer = Boolean(authHeader && authHeader.startsWith("Bearer ") && authHeader.length > 7);
+  const hasAuthCookie = Boolean(cookieHeader && cookieHeader.includes("better-auth"));
+
+  if (!hasBearer && !hasAuthCookie) {
+    return next();
+  }
+
+  if (hasBearer && authHeader) {
     const token = authHeader.slice(7).trim();
     if (token) req.bearerToken = token;
   }

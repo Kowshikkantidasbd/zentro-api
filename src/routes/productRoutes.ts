@@ -20,6 +20,7 @@ export async function getMergedProducts(): Promise<{ products: ProductItem[]; so
 
 // GET /api/products/categories/all (also exposed at /api/categories)
 export async function handleListCategories(_req: Request, res: Response) {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
   const { products, source } = await getMergedProducts();
   const visible = products.filter(p => !p.isDeleted && p.status !== "rejected" && p.status !== "pending");
 
@@ -53,6 +54,9 @@ productRouter.get("/categories/all", handleListCategories);
 // GET /api/products - list all products with optional filtering & pagination
 productRouter.get("/", async (req: Request, res: Response) => {
   try {
+    if (req.query.includeAll !== "true") {
+      res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+    }
     const { products, source } = await getMergedProducts();
     const { category, brand, search, minPrice, maxPrice, sort, limit, offset, includeAll } = req.query;
 
@@ -121,6 +125,7 @@ productRouter.get("/", async (req: Request, res: Response) => {
 
 // GET /api/products/:id - get single product
 productRouter.get("/:id", async (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
   const { id } = req.params;
   const { data, source } = await getDocument("products", id);
   if (data) {
@@ -154,7 +159,7 @@ productRouter.post("/", requireAdmin, async (req: AuthenticatedRequest, res: Res
       stock: body.stock !== undefined ? Number(body.stock) : 50,
       image: body.image || "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&q=80",
       description: body.description || "",
-      brand: body.brand || "Digital Shop Originals",
+      brand: body.brand || "Zentro Originals",
       details: body.details || "",
       variants: body.variants || {},
       status: body.status || "approved",

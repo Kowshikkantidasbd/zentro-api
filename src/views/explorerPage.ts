@@ -30,7 +30,7 @@ export function renderExplorerHtml(options: ExplorerPageOptions): string {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Digital Shop T.M — Live API Explorer & Data Hub</title>
+  <title>Zentro — Live API Explorer & Data Hub</title>
   <style>
     :root {
       --bg: #090d16;
@@ -250,7 +250,7 @@ export function renderExplorerHtml(options: ExplorerPageOptions): string {
     <div class="hero">
       <div class="hero-top">
         <div>
-          <div class="brand">Digital Shop T.M — Live Backend API & Data Hub</div>
+          <div class="brand">Zentro — Live Backend API & Data Hub</div>
           <div class="sub">${escapeHtml(modeLabel)} • Portable Express REST API + ${escapeHtml(authMode)}</div>
           <div class="badge-row">
             <span class="pill"><span class="dot"></span>API ONLINE</span>
@@ -381,7 +381,7 @@ export function renderExplorerHtml(options: ExplorerPageOptions): string {
         { method: "GET", path: "/api/node/ping", desc: "Ultra-fast Node.js runtime liveness & origin ping" },
         { method: "GET", path: "/api/cors/config", desc: "Inspect live CORS allowed origins, methods & exposed headers" },
         { method: "POST", path: "/api/cors/check", desc: "Validate Origin + Method against CORS rules", sampleBody: { origin: "http://localhost:3000", method: "POST" } },
-        { method: "POST", path: "/api/cors/echo", desc: "Cross-origin test echo endpoint (GET/POST/PUT/PATCH/DELETE)", sampleBody: { hello: "Digital Shop T.M" } },
+        { method: "POST", path: "/api/cors/echo", desc: "Cross-origin test echo endpoint (GET/POST/PUT/PATCH/DELETE)", sampleBody: { hello: "Zentro" } },
         { method: "GET", path: "/api/health", desc: "Server health, uptime, Better Auth & database status" },
         { method: "GET", path: "/api/time", desc: "Synchronized UTC & Asia/Dhaka server timestamp" }
       ];

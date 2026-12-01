@@ -1,6 +1,6 @@
 import fs from "fs";
-import path from "path";
 import os from "os";
+import path from "path";
 import { Db, Document } from "mongodb";
 import { env } from "./env.js";
 import {
@@ -10,10 +10,13 @@ import {
 } from "./db.js";
 import { DEFAULT_PRODUCTS, DEFAULT_COUPONS, DEFAULT_SITE_CONFIG } from "../data/defaultData.js";
 
+const isServerlessRuntime = Boolean(
+  process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.FUNCTION_TARGET
+);
+
 function resolveDataDir(): string {
-  // On Vercel / serverless (both Windows local dev and Linux cloud), use os.tmpdir()
-  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
-    return path.join(os.tmpdir(), "digital_shop_data");
+  if (isServerlessRuntime) {
+    return path.join(os.tmpdir(), "elora-data");
   }
   const candidates = [
     path.resolve(process.cwd(), "Backend/data"),
@@ -36,7 +39,9 @@ function ensureDataDirs() {
     if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
     if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
   } catch (err) {
-    console.warn("[Storage] Non-critical directory setup notice:", err);
+    if (!isServerlessRuntime) {
+      console.warn("[Store] Could not create data directories:", err);
+    }
   }
 }
 
@@ -84,7 +89,7 @@ function seedDefaultsIfEmpty() {
     map.set("site_settings", {
       id: "site_settings",
       tagline: "Premium Comfort Fit Clothing for Everyone",
-      metaKeywords: "shopping, ecommerce, gadgets, lifestyle, digital shop tm, authentic products",
+      metaKeywords: "shopping, ecommerce, gadgets, lifestyle, zentro, authentic products",
       themeSkin: "#F57224",
       glassmorphism: true,
       officialEmail: DEFAULT_SITE_CONFIG.supportEmail,
@@ -203,7 +208,16 @@ function seedDefaultsIfEmpty() {
   }
 }
 
-function writeStoreToDiskNow() {
+let storeFlushInFlight = false;
+let storeFlushQueued = false;
+
+async function writeStoreToDiskAsync() {
+  if (env.isProduction || isServerlessRuntime) return;
+  if (storeFlushInFlight) {
+    storeFlushQueued = true;
+    return;
+  }
+  storeFlushInFlight = true;
   try {
     ensureDataDirs();
     const serializable: Record<string, Record<string, any>> = {};
@@ -211,14 +225,30 @@ function writeStoreToDiskNow() {
       serializable[colName] = Object.fromEntries(map.entries());
     }
     const tmpFile = `${STORE_FILE}.tmp`;
-    fs.writeFileSync(tmpFile, JSON.stringify(serializable, null, 2), "utf-8");
-    fs.renameSync(tmpFile, STORE_FILE);
+    await fs.promises.writeFile(tmpFile, JSON.stringify(serializable), "utf-8");
+    await fs.promises.rename(tmpFile, STORE_FILE);
   } catch (err) {
     console.warn("[Store] Persist warning:", err);
+  } finally {
+    storeFlushInFlight = false;
+    if (storeFlushQueued) {
+      storeFlushQueued = false;
+      void writeStoreToDiskAsync();
+    }
   }
 }
 
+function writeStoreToDiskNow() {
+  void writeStoreToDiskAsync();
+}
+
 function loadStoreFromDisk() {
+  if (env.isProduction || isServerlessRuntime) {
+    if (!env.isProduction) {
+      seedDefaultsIfEmpty();
+    }
+    return;
+  }
   ensureDataDirs();
   let needsInitialPersist = false;
   try {
@@ -246,6 +276,7 @@ function loadStoreFromDisk() {
 }
 
 function scheduleStoreFlush() {
+  if (env.isProduction || isServerlessRuntime) return;
   if (flushTimer) clearTimeout(flushTimer);
   flushTimer = setTimeout(() => {
     writeStoreToDiskNow();
@@ -264,6 +295,9 @@ export interface BetterAuthMemoryTables {
 }
 
 export function loadBetterAuthTables(): BetterAuthMemoryTables {
+  if (isServerlessRuntime) {
+    return { user: [], session: [], account: [], verification: [] };
+  }
   ensureDataDirs();
   try {
     if (fs.existsSync(BETTER_AUTH_FILE)) {
@@ -282,18 +316,24 @@ export function loadBetterAuthTables(): BetterAuthMemoryTables {
 }
 
 let baFlushTimer: NodeJS.Timeout | null = null;
+let baFlushInFlight = false;
 export function scheduleBetterAuthFlush(tables: BetterAuthMemoryTables) {
+  if (isServerlessRuntime) return;
   if (baFlushTimer) clearTimeout(baFlushTimer);
-  baFlushTimer = setTimeout(() => {
+  baFlushTimer = setTimeout(async () => {
+    if (baFlushInFlight) return;
+    baFlushInFlight = true;
     try {
       ensureDataDirs();
       const tmpFile = `${BETTER_AUTH_FILE}.tmp`;
-      fs.writeFileSync(tmpFile, JSON.stringify(tables, null, 2), "utf-8");
-      fs.renameSync(tmpFile, BETTER_AUTH_FILE);
+      await fs.promises.writeFile(tmpFile, JSON.stringify(tables), "utf-8");
+      await fs.promises.rename(tmpFile, BETTER_AUTH_FILE);
     } catch (err) {
       console.warn("[BetterAuth] Flush warning:", err);
+    } finally {
+      baFlushInFlight = false;
     }
-  }, 100);
+  }, 150);
 }
 
 export function getDhakaDateString(date: Date = new Date()): string {
@@ -322,53 +362,156 @@ function getCollectionMap(name: string): Map<string, any> {
   return map;
 }
 
+// Short-TTL in-memory read cache + in-flight deduplication for hot read collections
+// Automatically invalidated on any write/delete to that collection so data is always fresh.
+const CACHEABLE_COLLECTIONS = new Set([
+  "products",
+  "config",
+  "coupons",
+  "banners",
+  "shops",
+  "ad_boards",
+  "reviews",
+  "productQuestions"
+]);
+const READ_CACHE_TTL_MS = 30_000;
+const collectionReadCache = new Map<string, { value: { docs: any[]; source: string }; expiresAt: number }>();
+const docReadCache = new Map<string, { value: { data: any | null; source: string }; expiresAt: number }>();
+const inFlightListReads = new Map<string, Promise<{ docs: any[]; source: string }>>();
+const inFlightDocReads = new Map<string, Promise<{ data: any | null; source: string }>>();
+
+export function invalidateCollectionCache(collectionName: string, docId?: string) {
+  for (const key of collectionReadCache.keys()) {
+    if (key.startsWith(`${collectionName}:`)) {
+      collectionReadCache.delete(key);
+    }
+  }
+  if (docId) {
+    docReadCache.delete(`${collectionName}:${docId}`);
+  } else {
+    for (const key of docReadCache.keys()) {
+      if (key.startsWith(`${collectionName}:`)) {
+        docReadCache.delete(key);
+      }
+    }
+  }
+}
+
 export async function listCollection(
   collectionName: string,
   limitCount: number = 100
 ): Promise<{ docs: any[]; source: string }> {
-  const safeLimit = Math.min(Math.max(1, Number(limitCount) || 50), 100);
-  const db = await getMongoDb();
-  if (db) {
-    try {
-      const items = await db.collection<Document>(collectionName).find({}).limit(safeLimit).toArray();
-      if (items.length > 0 || env.isProduction) {
-        return {
-          docs: items.map(({ _id, ...rest }: any) => rest),
-          source: "mongodb"
-        };
-      }
-    } catch (err) {
-      console.warn(`[MongoDB] listCollection ${collectionName} notice:`, err);
+  const safeLimit = Math.min(Math.max(1, Number(limitCount) || 50), 500);
+  const cacheable = CACHEABLE_COLLECTIONS.has(collectionName);
+  const cacheKey = `${collectionName}:${safeLimit}`;
+
+  if (cacheable) {
+    const hit = collectionReadCache.get(cacheKey);
+    if (hit && hit.expiresAt > Date.now()) {
+      return hit.value;
     }
+    const pending = inFlightListReads.get(cacheKey);
+    if (pending) return pending;
   }
 
-  const localMap = getCollectionMap(collectionName);
-  const docs = Array.from(localMap.values()).slice(0, safeLimit);
-  return { docs, source: "local-store" };
+  const runQuery = async (): Promise<{ docs: any[]; source: string }> => {
+    const db = await getMongoDb();
+    if (db) {
+      try {
+        const items = await db.collection<Document>(collectionName).find({}).limit(safeLimit).toArray();
+        if (items.length > 0 || env.isProduction) {
+          const result = {
+            docs: items.map(({ _id, ...rest }: any) => rest),
+            source: "mongodb"
+          };
+          if (cacheable) {
+            collectionReadCache.set(cacheKey, { value: result, expiresAt: Date.now() + READ_CACHE_TTL_MS });
+          }
+          return result;
+        }
+      } catch (err) {
+        if (env.isProduction) throw err;
+      }
+    } else if (env.isProduction) {
+      throw new Error("MongoDB connection required in production");
+    }
+
+    const localMap = getCollectionMap(collectionName);
+    const docs = Array.from(localMap.values()).slice(0, safeLimit);
+    const result = { docs, source: "local-store" };
+    if (cacheable) {
+      collectionReadCache.set(cacheKey, { value: result, expiresAt: Date.now() + READ_CACHE_TTL_MS });
+    }
+    return result;
+  };
+
+  if (!cacheable) {
+    return runQuery();
+  }
+
+  const promise = runQuery().finally(() => {
+    inFlightListReads.delete(cacheKey);
+  });
+  inFlightListReads.set(cacheKey, promise);
+  return promise;
 }
 
 export async function getDocument(
   collectionName: string,
   docId: string
 ): Promise<{ data: any | null; source: string }> {
-  const db = await getMongoDb();
-  if (db) {
-    try {
-      const found = await db.collection<Document>(collectionName).findOne({ id: docId });
-      if (found) {
-        const { _id, ...rest } = found as any;
-        return { data: rest, source: "mongodb" };
-      }
-      if (env.isProduction) {
-        return { data: null, source: "mongodb" };
-      }
-    } catch (err) {
-      console.warn(`[MongoDB] getDocument ${collectionName}/${docId} notice:`, err);
+  const cacheable = CACHEABLE_COLLECTIONS.has(collectionName);
+  const cacheKey = `${collectionName}:${docId}`;
+
+  if (cacheable) {
+    const hit = docReadCache.get(cacheKey);
+    if (hit && hit.expiresAt > Date.now()) {
+      return hit.value;
     }
+    const pending = inFlightDocReads.get(cacheKey);
+    if (pending) return pending;
   }
 
-  const local = getCollectionMap(collectionName).get(docId) || null;
-  return { data: local, source: local ? "local-store" : "none" };
+  const runQuery = async (): Promise<{ data: any | null; source: string }> => {
+    const db = await getMongoDb();
+    if (db) {
+      try {
+        const found = await db.collection<Document>(collectionName).findOne({ id: docId });
+        if (found) {
+          const { _id, ...rest } = found as any;
+          const result = { data: rest, source: "mongodb" };
+          if (cacheable) {
+            docReadCache.set(cacheKey, { value: result, expiresAt: Date.now() + READ_CACHE_TTL_MS });
+          }
+          return result;
+        }
+        if (env.isProduction) {
+          return { data: null, source: "mongodb" };
+        }
+      } catch (err) {
+        if (env.isProduction) throw err;
+      }
+    } else if (env.isProduction) {
+      throw new Error("MongoDB connection required in production");
+    }
+
+    const local = getCollectionMap(collectionName).get(docId) || null;
+    const result = { data: local, source: local ? "local-store" : "none" };
+    if (cacheable && local) {
+      docReadCache.set(cacheKey, { value: result, expiresAt: Date.now() + READ_CACHE_TTL_MS });
+    }
+    return result;
+  };
+
+  if (!cacheable) {
+    return runQuery();
+  }
+
+  const promise = runQuery().finally(() => {
+    inFlightDocReads.delete(cacheKey);
+  });
+  inFlightDocReads.set(cacheKey, promise);
+  return promise;
 }
 
 export async function upsertDocument(
@@ -376,6 +519,7 @@ export async function upsertDocument(
   docId: string,
   payload: Record<string, any>
 ): Promise<{ savedMongo: boolean; savedLocal: boolean; doc: any }> {
+  invalidateCollectionCache(collectionName, docId);
   let savedMongo = false;
   let savedLocal = false;
   const db = await getMongoDb();
@@ -415,6 +559,7 @@ export async function upsertDocument(
 }
 
 export async function deleteDocument(collectionName: string, docId: string): Promise<boolean> {
+  invalidateCollectionCache(collectionName, docId);
   const db = await getMongoDb();
   if (env.isProduction) {
     if (!db) {
@@ -455,8 +600,10 @@ export async function findOneByField(
         return null;
       }
     } catch (err) {
-      console.warn(`[MongoDB] findOneByField ${collectionName}/${field} notice:`, err);
+      if (env.isProduction) throw err;
     }
+  } else if (env.isProduction) {
+    throw new Error("MongoDB connection required in production");
   }
 
   const map = getCollectionMap(collectionName);
@@ -489,6 +636,6 @@ export async function findOneByFieldDual(collectionName: string, field: string, 
   return findOneByField(collectionName, field, value);
 }
 
-if (env.MONGODB_URI && !env.isTest && !process.env.VERCEL && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
+if (env.MONGODB_URI && !env.isTest && !isServerlessRuntime) {
   connectMongo().catch(() => {});
 }

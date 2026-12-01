@@ -2,19 +2,7 @@ import crypto from "crypto";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { bearer } from "better-auth/plugins";
-export function fromNodeHeaders(nodeHeaders: Record<string, string | string[] | undefined>): Headers {
-  const webHeaders = new Headers();
-  for (const [key, value] of Object.entries(nodeHeaders || {})) {
-    if (value !== undefined) {
-      if (Array.isArray(value)) {
-        value.forEach((v) => webHeaders.append(key, v));
-      } else {
-        webHeaders.set(key, String(value));
-      }
-    }
-  }
-  return webHeaders;
-}
+import { fromNodeHeaders } from "better-auth/node";
 import type { Request } from "express";
 import { env } from "./env.js";
 import {
@@ -46,7 +34,7 @@ export const persistBetterAuthNow = () => {
 };
 
 export const auth = betterAuth({
-  appName: "Digital Shop T.M",
+  appName: "Zentro",
   baseURL: BASE_URL,
   basePath: "/api/auth",
   secret: AUTH_SECRET,
@@ -108,16 +96,15 @@ export const auth = betterAuth({
       origins.add("http://127.0.0.1:5173");
     }
 
-    // Allow local & Vercel preview requests
+    // Allow local/preview requests only outside production
     const reqOrigin = request?.headers?.get("origin");
-    if (reqOrigin) {
+    if (!env.isProduction && reqOrigin) {
       try {
         const parsed = new URL(reqOrigin);
         if (
           parsed.hostname === "localhost" ||
           parsed.hostname === "127.0.0.1" ||
-          parsed.hostname.endsWith(".run.app") ||
-          parsed.hostname.endsWith(".vercel.app")
+          parsed.hostname.endsWith(".run.app")
         ) {
           origins.add(parsed.origin);
         }
@@ -130,8 +117,8 @@ export const auth = betterAuth({
   },
   advanced: {
     cookiePrefix: "better-auth",
-    useSecureCookies: env.isProduction || Boolean(process.env.VERCEL),
-    defaultCookieAttributes: (env.isProduction || Boolean(process.env.VERCEL))
+    useSecureCookies: env.isProduction,
+    defaultCookieAttributes: env.isProduction
       ? {
           sameSite: "none",
           secure: true,
@@ -232,8 +219,31 @@ export const auth = betterAuth({
   }
 });
 
+const SESSION_CACHE_TTL_MS = 15_000;
+const sessionLookupCache = new Map<string, { value: any; expiresAt: number }>();
+
+export function invalidateSessionCache(keyHint?: string) {
+  if (!keyHint) {
+    sessionLookupCache.clear();
+    return;
+  }
+  for (const k of sessionLookupCache.keys()) {
+    if (k.includes(keyHint)) sessionLookupCache.delete(k);
+  }
+}
+
 export async function getBetterAuthSession(req: Request) {
   try {
+    const authHeader = req.headers.authorization || "";
+    const cookieHeader = req.headers.cookie || "";
+    const cacheKey = `${authHeader}|${cookieHeader}`;
+    if (cacheKey.length > 1) {
+      const cached = sessionLookupCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        return cached.value;
+      }
+    }
+
     let sessionObj: any = null;
     let userObj: any = null;
 
@@ -245,8 +255,7 @@ export async function getBetterAuthSession(req: Request) {
       userObj = result.user;
     } else {
       // Fallback for Bearer tokens issued via Firebase Google Sign-In bridge
-      const authHeader = req.headers.authorization;
-      if (authHeader?.startsWith("Bearer ")) {
+      if (authHeader.startsWith("Bearer ")) {
         const bearerToken = authHeader.slice(7).trim();
         if (bearerToken) {
           const matchedSession = betterAuthTables.session.find(
@@ -279,7 +288,7 @@ export async function getBetterAuthSession(req: Request) {
       (userObj as any).role === "admin" ||
       profile?.role === "admin";
 
-    return {
+    const resolved = {
       session: sessionObj,
       user: {
         ...(profile || {}),
@@ -301,6 +310,12 @@ export async function getBetterAuthSession(req: Request) {
       },
       isAdmin
     };
+
+    if (cacheKey.length > 1) {
+      if (sessionLookupCache.size > 500) sessionLookupCache.clear();
+      sessionLookupCache.set(cacheKey, { value: resolved, expiresAt: Date.now() + SESSION_CACHE_TTL_MS });
+    }
+    return resolved;
   } catch {
     return null;
   }
@@ -454,6 +469,7 @@ export async function createSessionForVerifiedFirebaseUser(
 export function revokeBearerSession(token: string): boolean {
   const cleanToken = String(token || "").trim();
   if (!cleanToken) return false;
+  invalidateSessionCache(cleanToken);
   const beforeLen = betterAuthTables.session.length;
   betterAuthTables.session = betterAuthTables.session.filter(
     (s: any) => s?.token !== cleanToken

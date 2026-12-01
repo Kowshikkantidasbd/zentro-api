@@ -50,6 +50,7 @@ storeDataRouter.put("/cart", requireAuth, async (req: AuthenticatedRequest, res:
 // =========================================================================
 
 storeDataRouter.get("/shops", async (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
   try {
     const { docs, source } = await listCollection("shops", 200);
     return res.json({ success: true, source, count: docs.length, data: docs });
@@ -115,6 +116,7 @@ storeDataRouter.delete("/shops/:id", requireAdmin, async (req: Request, res: Res
 // =========================================================================
 
 storeDataRouter.get("/reviews", async (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
   try {
     const { docs, source } = await listCollection("reviews", 500);
     const { productId } = req.query;
@@ -188,6 +190,7 @@ storeDataRouter.delete("/reviews/:id", requireAuth, async (req: AuthenticatedReq
 // =========================================================================
 
 storeDataRouter.get("/questions", async (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
   try {
     const { docs, source } = await listCollection("productQuestions", 500);
     const { productId } = req.query;
@@ -302,7 +305,7 @@ storeDataRouter.post("/chats", async (req: AuthenticatedRequest, res: Response) 
       id,
       customerId: body.customerId || existing?.customerId || req.user?.id || `guest_${Date.now()}`,
       customerName: body.customerName || existing?.customerName || req.user?.name || "Guest Customer",
-      sellerName: body.sellerName || existing?.sellerName || "Digital Shop T.M Support",
+      sellerName: body.sellerName || existing?.sellerName || "Zentro Support",
       status: body.status || existing?.status || "active",
       updatedAt: new Date().toISOString()
     };
@@ -365,7 +368,7 @@ storeDataRouter.post("/chats/:chatId/messages", async (req: AuthenticatedRequest
       id: chatId,
       customerId: body.customerId || existingChat?.customerId || req.user?.id || chatId,
       customerName: body.customerName || existingChat?.customerName || req.user?.name || "Customer",
-      sellerName: body.sellerName || existingChat?.sellerName || "Digital Shop T.M Support",
+      sellerName: body.sellerName || existingChat?.sellerName || "Zentro Support",
       lastMsg: msgRecord.text,
       lastSender: msgRecord.sender,
       status: body.status || "active",
@@ -540,6 +543,7 @@ storeDataRouter.put("/returns/:id", requireAdmin, async (req: Request, res: Resp
 // =========================================================================
 
 storeDataRouter.get("/ad-boards", async (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
   try {
     const { docs } = await listCollection("ad_boards", 100);
     return res.json({ success: true, count: docs.length, data: docs });

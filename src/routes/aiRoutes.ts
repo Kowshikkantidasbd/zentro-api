@@ -64,7 +64,7 @@ function resolveCallerIdFast(req: Request): string {
 function resolveProductFast(productInput: any): any {
   const rawId = productInput?.id || productInput?.productId;
   if (!rawId || rawId === "store-concierge" || rawId === "general") {
-    return productInput || { id: "store-concierge", name: "Digital Shop T.M Storefront" };
+    return productInput || { id: "store-concierge", name: "Zentro Storefront" };
   }
   const indexed = productIndexMap.get(String(rawId));
   return indexed ? { ...indexed, ...productInput } : productInput || {};
@@ -164,14 +164,14 @@ function buildFastSystemPrompt(authoritativeProduct: any, userMessage: string): 
           .map(p => `- ${p.name} (৳${Math.round(Number(p.price)).toLocaleString()})`)
           .join("\n");
 
-    return `You are Digital Shop T.M's ultra-fast Need Help AI (Bangladesh).
+    return `You are Zentro's ultra-fast Need Help AI (Bangladesh).
 Store: Delivery 1-2d Dhaka (৳60), 2-4d outside (৳120), Free ৳1500+. Payment: COD, bKash, Nagad, Rocket, Card. Returns: 7 days. Coupons: WELCOME50, LUXURY10, SAVE200.
 Relevant items:\n${catalogSnippet}
 Rules: Reply in 1-3 crisp sentences. Match user's language (Bengali for Bengali/Banglish, English for English).`;
   }
 
   const priceVal = authoritativeProduct?.price ? Math.round(Number(authoritativeProduct.price)) : 0;
-  return `You are Digital Shop T.M's fast shopping concierge.
+  return `You are Zentro's fast shopping concierge.
 Product: ${authoritativeProduct?.name || "Item"} | Price: ৳${priceVal.toLocaleString()} | Brand: ${authoritativeProduct?.brand || "Official"} | Stock: ${authoritativeProduct?.stock ?? "In Stock"}
 Info: ${authoritativeProduct?.details || authoritativeProduct?.description || "100% authentic"}
 Policy: Dhaka delivery ৳60 (1-2d), Outside ৳120 (2-4d), Free ৳1500+. COD/bKash/Nagad/Rocket/Card. 7-day return.
@@ -305,7 +305,7 @@ aiRouter.post("/product-chat/stream", async (req: Request, res: Response) => {
       const matched = findMatchingProductsFast(userMessage, 2);
       fullReply = matched.length
         ? `Recommended: ${matched.map(p => `${p.name} (৳${Math.round(Number(p.price)).toLocaleString()})`).join(", ")}.`
-        : `Thank you for messaging Digital Shop T.M! Hotline: ${DEFAULT_SITE_CONFIG.hotlinePhone} | Delivery: ${DEFAULT_SITE_CONFIG.deliveryDaysDhaka}.`;
+        : `Thank you for messaging Zentro! Hotline: ${DEFAULT_SITE_CONFIG.hotlinePhone} | Delivery: ${DEFAULT_SITE_CONFIG.deliveryDaysDhaka}.`;
       writeEvent({ chunk: fullReply });
     } else {
       aiResponseCache.set(cacheKey, { reply: fullReply, timestamp: Date.now() });
@@ -394,7 +394,7 @@ aiRouter.post("/product-chat", async (req: Request, res: Response) => {
     }
 
     if (!replyText) {
-      replyText = `Thank you for contacting Digital Shop T.M! Hotline: ${DEFAULT_SITE_CONFIG.hotlinePhone}.`;
+      replyText = `Thank you for contacting Zentro! Hotline: ${DEFAULT_SITE_CONFIG.hotlinePhone}.`;
     }
 
     aiResponseCache.set(cacheKey, { reply: replyText, timestamp: Date.now() });

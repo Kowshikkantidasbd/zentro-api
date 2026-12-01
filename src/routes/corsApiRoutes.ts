@@ -124,7 +124,7 @@ corsApiRouter.get("/node/info", (req: Request, res: Response) => {
 
   return res.json({
     success: true,
-    service: "Digital Shop T.M Node.js & CORS API",
+    service: "Zentro Node.js & CORS API",
     runtime: {
       engine: "Node.js",
       nodeVersion: process.version,
@@ -245,7 +245,7 @@ corsApiRouter.get("/cors/proxy", async (req: Request, res: Response) => {
       method: "GET",
       headers: {
         Accept: "application/json, text/plain;q=0.9",
-        "User-Agent": `DigitalShopTM-NodeCORSProxy/${process.version}`
+        "User-Agent": `Zentro-NodeCORSProxy/${process.version}`
       },
       redirect: "error",
       signal: controller.signal

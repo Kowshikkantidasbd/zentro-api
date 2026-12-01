@@ -59,20 +59,10 @@ export function isSameHostOrigin(origin: string, reqHost?: string | string[]): b
   }
 }
 
-function isVercelOrigin(origin: string): boolean {
-  try {
-    const parsed = new URL(origin);
-    return parsed.protocol === "https:" && parsed.hostname.endsWith(".vercel.app");
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Strict exact-origin allow-list check.
  * - No "*" wildcard, no wildcard hosting domains.
  * - Localhost origins are permitted ONLY when NODE_ENV !== "production".
- * - All *.vercel.app origins are permitted when running on Vercel.
  */
 export function isOriginAllowed(origin?: string | null, reqHost?: string | string[]): boolean {
   // Non-browser clients (curl, Postman, server-to-server, native mobile) send no Origin header
@@ -92,11 +82,6 @@ export function isOriginAllowed(origin?: string | null, reqHost?: string | strin
 
   // Same-origin requests (including Next.js rewrites or same-host SPA preview)
   if (isSameHostOrigin(normalizedOrigin, reqHost)) {
-    return true;
-  }
-
-  // Allow *.vercel.app origins when deployed on Vercel
-  if (Boolean(process.env.VERCEL) && isVercelOrigin(normalizedOrigin)) {
     return true;
   }
 
@@ -130,10 +115,8 @@ export function buildCorsOptions(req?: Request): CorsOptions {
   };
 }
 
-const corsFn: any = (cors as any).default || cors;
-
 export function createCorsMiddleware() {
-  return corsFn((req: any, callback: any) => {
+  return cors((req, callback) => {
     callback(null, buildCorsOptions(req as Request));
   });
 }

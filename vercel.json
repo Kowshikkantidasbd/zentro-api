@@ -1,16 +1,9 @@
 {
-  "version": 2,
-  "routes": [
-    { "src": "/api/(.*)", "dest": "/api/index.ts" }
-  ],
-  "functions": {
-    "api/index.ts": {
-      "maxDuration": 15,
-      "memory": 1024
-    },
-    "src/app.ts": {
-      "maxDuration": 15,
-      "memory": 1024
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api"
     }
-  }
+  ]
 }

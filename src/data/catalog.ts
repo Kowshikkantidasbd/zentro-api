@@ -40,7 +40,7 @@ export interface ProductItem {
 const ADDITIONAL_20_PRODUCTS: ProductItem[] = [
   {
     id: '10',
-    name: 'Digital Shop Tailored Oxford Button-Down Formal Shirt for Men',
+    name: 'Zentro Tailored Oxford Button-Down Formal Shirt for Men',
     price: 1265,
     originalPrice: 1840,
     category: 'Fashions',
@@ -58,13 +58,13 @@ const ADDITIONAL_20_PRODUCTS: ProductItem[] = [
     rating: 4.8,
     soldCount: 890,
     freeShipping: true,
-    brand: 'Digital Shop Originals',
+    brand: 'Zentro Originals',
     variants: {
       colors: ['Crisp White', 'Sky Blue', 'Light Lavender'],
       sizes: ['38', '40', '42', '44']
     },
     seller: {
-      name: 'Digital Shop Official Store',
+      name: 'Zentro Official Store',
       rating: 4.9,
       followers: '124k',
       chatResponse: '98%'
@@ -1490,7 +1490,7 @@ const ADDITIONAL_20_PRODUCTS: ProductItem[] = [
       sizes: ['40', '41', '42', '43', '44']
     },
     seller: {
-      name: 'Digital Shop Official Store',
+      name: 'Zentro Official Store',
       rating: 4.9,
       followers: '124k',
       chatResponse: '98%'
@@ -1693,7 +1693,7 @@ const ADDITIONAL_20_PRODUCTS: ProductItem[] = [
 export const DEFAULT_PRODUCTS: ProductItem[] = [
   {
     id: '1',
-    name: 'Digital Shop Premium Comfort Fit Solid Crew Neck T-Shirt for Men',
+    name: 'Zentro Premium Comfort Fit Solid Crew Neck T-Shirt for Men',
     price: 5635,
     originalPrice: 11385,
     category: 'Fashions',
@@ -1713,13 +1713,13 @@ export const DEFAULT_PRODUCTS: ProductItem[] = [
     rating: 4.8,
     soldCount: 5400,
     freeShipping: true,
-    brand: 'Digital Shop Originals',
+    brand: 'Zentro Originals',
     variants: {
       colors: ['Charcoal Black', 'Heather Grey', 'Navy Blue', 'Pure White'],
       sizes: ['S', 'M', 'L', 'XL', 'XXL']
     },
     seller: {
-      name: 'Digital Shop Official Store',
+      name: 'Zentro Official Store',
       rating: 4.9,
       followers: '124k',
       chatResponse: '98%'
@@ -1849,13 +1849,13 @@ export const DEFAULT_PRODUCTS: ProductItem[] = [
     rating: 4.8,
     soldCount: 3200,
     freeShipping: true,
-    brand: 'Digital Shop Official Store',
+    brand: 'Zentro Official Store',
     variants: {
       colors: ['Pastel Floral', 'Blush Coral', 'Sky Azure'],
       sizes: ['S', 'M', 'L', 'XL']
     },
     seller: {
-      name: 'Digital Shop Official Store',
+      name: 'Zentro Official Store',
       rating: 4.9,
       followers: '124k',
       chatResponse: '98%'
@@ -1895,7 +1895,7 @@ export const DEFAULT_PRODUCTS: ProductItem[] = [
   },
   {
     id: '7',
-    name: 'Digital Shop Premium Pure Cotton Summer Face Mask & Bandana Band',
+    name: 'Zentro Premium Pure Cotton Summer Face Mask & Bandana Band',
     price: 5635,
     originalPrice: 11385,
     category: 'Fashions',
@@ -1913,13 +1913,13 @@ export const DEFAULT_PRODUCTS: ProductItem[] = [
     rating: 4.9,
     soldCount: 1800,
     freeShipping: true,
-    brand: 'Digital Shop Official Store',
+    brand: 'Zentro Official Store',
     variants: {
       colors: ['Stealth Black', 'Navy Blue', 'Olive Green'],
       sizes: ['Universal Stretch']
     },
     seller: {
-      name: 'Digital Shop Official Store',
+      name: 'Zentro Official Store',
       rating: 4.9,
       followers: '124k',
       chatResponse: '98%'

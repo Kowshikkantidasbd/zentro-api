@@ -1,14 +1,10 @@
 import express, { Express, Request, Response, NextFunction } from "express";
 import compression from "compression";
 import helmet from "helmet";
-
-const expressFn: any = (express as any).default || express;
-const compressionMiddleware: any = (compression as any).default || compression;
-const helmetMiddleware: any = (helmet as any).default || helmet;
+import { toNodeHandler } from "better-auth/node";
 import { env } from "./config/env.js";
 import { createCorsMiddleware } from "./config/cors.js";
 import { auth } from "./config/betterAuth.js";
-import { isMongoConnected, connectMongo } from "./config/db.js";
 import { UPLOADS_DIR } from "./config/database.js";
 import { productRouter, handleListCategories } from "./routes/productRoutes.js";
 import { orderRouter } from "./routes/orderRoutes.js";
@@ -39,14 +35,6 @@ export interface BackendMountOptions {
   standalone?: boolean;
 }
 
-let cachedBetterAuthHandler: ((req: Request, res: Response) => unknown) | null = null;
-async function getBetterAuthNodeHandler(): Promise<(req: Request, res: Response) => unknown> {
-  if (cachedBetterAuthHandler) return cachedBetterAuthHandler;
-  const mod: any = await import("better-auth/node");
-  cachedBetterAuthHandler = mod.toNodeHandler(auth);
-  return cachedBetterAuthHandler!;
-}
-
 const CUSTOM_AUTH_SUBPATHS = new Set([
   "/api/auth/providers",
   "/api/auth/profile",
@@ -64,28 +52,12 @@ const CUSTOM_AUTH_SUBPATHS = new Set([
 export function registerBackendRoutes(app: Express, options: BackendMountOptions = {}): Express {
   const standalone = options.standalone === true;
 
-  app.set("trust proxy", 1);
   app.disable("x-powered-by");
-
-  // Serverless DB ensure middleware: instant 0ms pass-through on warm lambdas, capped at 2s on cold start
-  app.use(async (_req: Request, _res: Response, next: NextFunction) => {
-    if (isMongoConnected()) {
-      return next();
-    }
-    try {
-      await Promise.race([
-        connectMongo(),
-        new Promise((resolve) => setTimeout(resolve, 2000))
-      ]);
-    } catch {
-      // Connect errors are logged in connectMongo; handlers have graceful fallbacks
-    }
-    next();
-  });
+  app.set("etag", "weak");
 
   // Security headers via Helmet (iframe-safe for preview; strict HSTS in production)
   app.use(
-    helmetMiddleware({
+    helmet({
       contentSecurityPolicy: false,
       frameguard: false,
       crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
@@ -97,10 +69,12 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
 
   // Compression (disabled on SSE streams so chunks flush with 0ms delay)
   app.use(
-    compressionMiddleware({
+    compression({
+      level: 6,
+      threshold: 512,
       filter: (req, res) => {
         if (req.path.includes("/stream")) return false;
-        return compressionMiddleware.filter ? compressionMiddleware.filter(req, res) : true;
+        return compression.filter(req, res);
       }
     })
   );
@@ -113,24 +87,6 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
   app.use(corsMiddleware);
   app.options("*", corsMiddleware);
 
-  // Normalize URLs so both /health, /products (root) and /api/health, /api/products work identically
-  app.use((req: Request, _res: Response, next: NextFunction) => {
-    const url = req.url;
-    if (
-      url === "/" ||
-      url.startsWith("/?") ||
-      url.startsWith("/api/") ||
-      url === "/api" ||
-      url.startsWith("/api?") ||
-      url.startsWith("/api-explorer") ||
-      url.startsWith("/uploads/")
-    ) {
-      return next();
-    }
-    req.url = `/api${url.startsWith("/") ? url : `/${url}`}`;
-    next();
-  });
-
   // Tiered rate limiters scoped to /api (uses Express req.ip via trust proxy)
   app.use("/api", apiRateLimiter);
   app.use("/api/auth/sign-in", authRateLimiter);
@@ -141,44 +97,40 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
   app.use("/api/gemini", aiRateLimiter);
 
   // Mount Better Auth core handler BEFORE express.json() so raw body stream stays intact
-  app.all("/api/auth/*", async (req: Request, res: Response, next: NextFunction) => {
+  const betterAuthNodeHandler = toNodeHandler(auth);
+  app.all("/api/auth/*", (req: Request, res: Response, next: NextFunction) => {
     const cleanPath = req.path.replace(/\/+$/, "");
     if (CUSTOM_AUTH_SUBPATHS.has(cleanPath)) {
       return next();
     }
-    try {
-      const betterAuthHandler = await getBetterAuthNodeHandler();
-      return betterAuthHandler(req, res);
-    } catch (authErr) {
-      next(authErr);
-    }
+    return betterAuthNodeHandler(req, res);
   });
 
   // Larger body parser scoped strictly to upload route (5mb); 100kb default everywhere else
-  const uploadBodyParser = expressFn.json({ limit: "5mb" });
-  const defaultBodyParser = expressFn.json({ limit: "100kb" });
+  const uploadBodyParser = express.json({ limit: "5mb" });
+  const defaultBodyParser = express.json({ limit: "100kb" });
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.path === "/api/uploads" || req.path.startsWith("/api/uploads/")) {
       return uploadBodyParser(req, res, next);
     }
     return defaultBodyParser(req, res, next);
   });
-  app.use(expressFn.urlencoded({ extended: true, limit: "100kb" }));
+  app.use(express.urlencoded({ extended: true, limit: "100kb" }));
 
   // Block MongoDB operator injection ($gt, $ne, etc.) on API routes
   app.use("/api", sanitizeNoSqlMiddleware);
 
   // Serve locally uploaded media files in non-production
   if (!env.isProduction) {
-    app.use("/uploads", expressFn.static(UPLOADS_DIR, { maxAge: "30d" }));
+    app.use("/uploads", express.static(UPLOADS_DIR, { maxAge: "30d" }));
   }
 
   // Attach authenticated user from Better Auth session cookie or Bearer token
   app.use("/api", verifyToken);
 
-  // Centralized root & explorer endpoint (handles /, /api, /api-explorer in all environments)
-  const sendRootResponse = (_req: Request, res: Response) => {
-    if (!env.isProduction) {
+  // Interactive API Explorer disabled in production (Section 9 item 13)
+  if (!env.isProduction) {
+    const sendExplorer = (_req: Request, res: Response) => {
       const html = renderExplorerHtml({
         standalone,
         totalProducts: DEFAULT_PRODUCTS.length,
@@ -188,16 +140,21 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       return res.send(html);
-    }
-    return res.json({
-      success: true,
-      data: { service: "Elora (Digital Shop T.M) Backend API", health: "/api/health" }
-    });
-  };
+    };
 
-  app.get("/api", sendRootResponse);
-  app.get("/api-explorer", sendRootResponse);
-  app.get("/", sendRootResponse);
+    app.get("/api", sendExplorer);
+    app.get("/api-explorer", sendExplorer);
+    if (standalone) {
+      app.get("/", sendExplorer);
+    }
+  } else if (standalone) {
+    app.get("/", (_req: Request, res: Response) => {
+      return res.json({
+        success: true,
+        data: { service: "Zentro Backend API", health: "/api/health" }
+      });
+    });
+  }
 
   // Auth Profile, Addresses, Providers & Password Recovery Routes
   app.use("/api/auth", authRouter);
@@ -239,7 +196,7 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
 }
 
 export function createStandaloneApp(): Express {
-  const app = expressFn();
+  const app = express();
   app.set("trust proxy", 1);
   registerBackendRoutes(app, { standalone: true });
   app.use(notFoundHandler);
@@ -247,10 +204,7 @@ export function createStandaloneApp(): Express {
   return app;
 }
 
-export const app = createStandaloneApp();
-
-export default Object.assign(app, {
-  app,
+export default {
   registerBackendRoutes,
   createStandaloneApp
-});
+};

@@ -6,7 +6,8 @@ import {
   getBetterAuthTablesRef,
   persistBetterAuthNow,
   createSessionForVerifiedFirebaseUser,
-  revokeBearerSession
+  revokeBearerSession,
+  invalidateSessionCache
 } from "../config/betterAuth.js";
 import { getDocument, upsertDocument, findOneByField } from "../config/database.js";
 import { AuthenticatedRequest, requireAuth } from "../middleware/auth.js";
@@ -125,6 +126,7 @@ authRouter.put("/profile", requireAuth, async (req: AuthenticatedRequest, res: R
       persistBetterAuthNow();
     }
 
+    invalidateSessionCache();
     return res.json({ success: true, user: doc });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err?.message || "Failed to update profile" });
@@ -149,6 +151,7 @@ authRouter.put("/addresses", requireAuth, async (req: AuthenticatedRequest, res:
     addresses,
     updatedAt: new Date().toISOString()
   });
+  invalidateSessionCache();
   return res.json({ success: true, addresses: doc.addresses || [] });
 });
 

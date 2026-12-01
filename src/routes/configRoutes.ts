@@ -10,16 +10,43 @@ import { requireAdmin, AuthenticatedRequest } from "../middleware/auth.js";
 
 export const configRouter = Router();
 
+const LEGACY_BRAND_NAMES = new Set([
+  "ELORA",
+  "Elora",
+  "Luxury Shopping Mall",
+  "L.S.M",
+  "Digital Shop T.M",
+  "Digital Shop"
+]);
+
+function normalizeServerBrandConfig(raw: Record<string, any>) {
+  const merged: Record<string, any> = { ...DEFAULT_SITE_CONFIG, ...raw };
+  if (!merged.siteName || LEGACY_BRAND_NAMES.has(String(merged.siteName).trim())) {
+    merged.siteName = DEFAULT_SITE_CONFIG.siteName;
+  }
+  if (!merged.siteTagline || /L\.S\.M|Elora|Shopping Mall|Digital Shop/i.test(String(merged.siteTagline))) {
+    merged.siteTagline = DEFAULT_SITE_CONFIG.siteTagline;
+  }
+  if (merged.supportEmail && /digitalshop/i.test(String(merged.supportEmail))) {
+    merged.supportEmail = DEFAULT_SITE_CONFIG.supportEmail;
+  }
+  if (merged.aboutUsText && /Luxury Shopping Mall|L\.S\.M|Digital Shop/i.test(String(merged.aboutUsText))) {
+    merged.aboutUsText = String(merged.aboutUsText).replace(/Digital Shop T\.M|Digital Shop/gi, "Zentro");
+  }
+  return merged;
+}
+
 export async function getLiveSiteConfig(): Promise<{ config: any; source: string }> {
   const { data, source } = await getDocument("config", "general_settings");
   if (data) {
-    return { config: { ...DEFAULT_SITE_CONFIG, ...data }, source };
+    return { config: normalizeServerBrandConfig(data), source };
   }
   return { config: { ...DEFAULT_SITE_CONFIG }, source: "default-fallback" };
 }
 
 // GET /api/site-config - live site settings
 configRouter.get("/", async (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
   try {
     const { config, source } = await getLiveSiteConfig();
     return res.json({ success: true, source, config });
@@ -41,6 +68,7 @@ configRouter.put("/", requireAdmin, async (req: AuthenticatedRequest, res: Respo
 
 // GET /api/site-config/site-settings
 configRouter.get("/site-settings", async (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
   const { data } = await getDocument("config", "site_settings");
   return res.json({ success: true, settings: data || {} });
 });
@@ -54,6 +82,7 @@ configRouter.put("/site-settings", requireAdmin, async (req: Request, res: Respo
 
 // GET /api/site-config/slider-settings
 configRouter.get("/slider-settings", async (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
   const { data } = await getDocument("config", "slider_settings");
   return res.json({
     success: true,
@@ -70,6 +99,7 @@ configRouter.put("/slider-settings", requireAdmin, async (req: Request, res: Res
 
 // GET /api/site-config/banners
 configRouter.get("/banners", async (_req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
   const { docs } = await listCollection("banners", 100);
   return res.json({ success: true, banners: docs });
 });

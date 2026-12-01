@@ -155,14 +155,14 @@ export const DEFAULT_CATEGORIES = [
 ];
 
 export const DEFAULT_SITE_CONFIG = {
-  siteName: "Digital Shop T.M",
-  siteTagline: "Digital Shop T.M — Your Trusted Digital Marketplace",
+  siteName: "Zentro",
+  siteTagline: "Zentro — Your Trusted Digital Marketplace",
   siteLogo: "",
   currencySymbol: "৳",
   currencyCode: "BDT",
   hotlinePhone: "+880 9612-880000",
   whatsappNumber: "+880 1885-195658",
-  supportEmail: "support@digitalshop.com.bd",
+  supportEmail: "support@zentro.com.bd",
   officeAddress: "Suite 6B, Navana Tower, 45 Gulshan Avenue, Gulshan 1, Dhaka-1212, Bangladesh",
   operatingHours: "Daily 9:00 AM - 11:00 PM (BST)",
   deliveryFeeDhaka: 60,
