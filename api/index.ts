@@ -1,6 +1,6 @@
 import "../src/config/env.js";
 import type { Express, Request, Response } from "express";
-import { createStandaloneApp } from "../src/createApp.js";
+import { createStandaloneApp, normalizeApiUrl } from "../src/createApp.js";
 import { connectMongo } from "../src/config/db.js";
 import { env } from "../src/config/env.js";
 
@@ -14,27 +14,6 @@ function getApp(): Express {
     globalThis.__eloraExpressApp = createStandaloneApp();
   }
   return globalThis.__eloraExpressApp;
-}
-
-/**
- * Normalizes root paths (/health, /products, /orders, /auth/...) to /api/*
- * so requests work seamlessly both at the root and under /api/*.
- */
-function normalizeVercelUrl(req: Request): void {
-  const rawUrl = req.url || "/";
-  const queryIdx = rawUrl.indexOf("?");
-  const pathname = queryIdx >= 0 ? rawUrl.slice(0, queryIdx) : rawUrl;
-  const search = queryIdx >= 0 ? rawUrl.slice(queryIdx) : "";
-
-  if (
-    pathname !== "/" &&
-    pathname !== "/api" &&
-    !pathname.startsWith("/api/") &&
-    pathname !== "/api-explorer" &&
-    !pathname.startsWith("/uploads/")
-  ) {
-    req.url = `/api${pathname.startsWith("/") ? pathname : `/${pathname}`}${search}`;
-  }
 }
 
 export default async function handler(req: Request, res: Response) {
@@ -53,7 +32,7 @@ export default async function handler(req: Request, res: Response) {
     console.warn("[Vercel] Continuing without MongoDB in non-production:", err?.message || err);
   }
 
-  normalizeVercelUrl(req);
+  normalizeApiUrl(req);
 
   const app = getApp();
   return app(req, res);

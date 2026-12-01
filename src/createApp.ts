@@ -3,6 +3,7 @@ import compression from "compression";
 import helmet from "helmet";
 import { toNodeHandler } from "better-auth/node";
 import { env } from "./config/env.js";
+import { connectMongo } from "./config/db.js";
 import { createCorsMiddleware } from "./config/cors.js";
 import { auth } from "./config/betterAuth.js";
 import { UPLOADS_DIR } from "./config/database.js";
@@ -195,6 +196,49 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
   return app;
 }
 
+/**
+ * Normalizes root paths (/health, /products, /orders, /auth/...) to /api/*
+ * so requests work seamlessly both at the root and under /api/*.
+ */
+export function normalizeApiUrl(req: Request): void {
+  const rawUrl = req.url || "/";
+  const queryIdx = rawUrl.indexOf("?");
+  const pathname = queryIdx >= 0 ? rawUrl.slice(0, queryIdx) : rawUrl;
+  const search = queryIdx >= 0 ? rawUrl.slice(queryIdx) : "";
+
+  if (
+    pathname !== "/" &&
+    pathname !== "/api" &&
+    !pathname.startsWith("/api/") &&
+    pathname !== "/api-explorer" &&
+    !pathname.startsWith("/uploads/")
+  ) {
+    req.url = `/api${pathname.startsWith("/") ? pathname : `/${pathname}`}${search}`;
+  }
+}
+
+/**
+ * Ensures MongoDB is connected on each serverless invocation before routes execute.
+ */
+export async function ensureDatabaseMiddleware(_req: Request, res: Response, next: NextFunction) {
+  try {
+    await connectMongo();
+    return next();
+  } catch (err: any) {
+    if (env.isProduction) {
+      return res.status(503).json({
+        success: false,
+        error: {
+          code: "DATABASE_UNAVAILABLE",
+          message: "Database connection is temporarily unavailable"
+        }
+      });
+    }
+    console.warn("[Server] Continuing without MongoDB in non-production:", err?.message || err);
+    return next();
+  }
+}
+
 export function createStandaloneApp(): Express {
   const app = express();
   app.set("trust proxy", 1);
@@ -206,5 +250,7 @@ export function createStandaloneApp(): Express {
 
 export default {
   registerBackendRoutes,
-  createStandaloneApp
+  createStandaloneApp,
+  normalizeApiUrl,
+  ensureDatabaseMiddleware
 };
