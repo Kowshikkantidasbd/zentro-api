@@ -11,6 +11,7 @@ import { DEFAULT_PRODUCTS, DEFAULT_COUPONS, DEFAULT_SITE_CONFIG } from "../data/
 import { AuthenticatedRequest, requireAdmin } from "../middleware/auth.js";
 import { getLiveSiteConfig } from "./configRoutes.js";
 import { markPaymentBoundToOrder, normalizeBDPhone } from "./paymentRoutes.js";
+import { dispatchN8nEvent } from "../services/n8nService.js";
 
 export const orderRouter = Router();
 
@@ -384,6 +385,19 @@ async function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
 
     await Promise.all(postWriteTasks);
 
+    // Non-blocking n8n webhook notification for newly placed orders
+    void dispatchN8nEvent("order.created", {
+      orderId,
+      total: pricing.total,
+      paymentMethod: cleanMethod,
+      paymentStatus: resolvedPaymentStatus,
+      customerName: address?.fullName || address?.name || "",
+      customerEmail: address?.email || "",
+      phone: address?.phone || normalizedSender || "",
+      itemCount: pricing.verifiedItems.length,
+      createdAt: verifiedOrder.createdAt
+    });
+
     return res.status(201).json({
       success: true,
       order: verifiedOrder
@@ -611,6 +625,14 @@ orderRouter.put("/:id/status", requireAdmin, async (req: AuthenticatedRequest, r
     const { status } = req.body || {};
     const updates = { status, updatedAt: new Date().toISOString() };
     const { doc } = await upsertDocument("orders", id, updates);
+
+    void dispatchN8nEvent("order.status_updated", {
+      orderId: id,
+      status,
+      updatedBy: req.user?.email || "admin",
+      updatedAt: updates.updatedAt
+    });
+
     return res.json({ success: true, message: "Order status updated", updates, order: doc });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });

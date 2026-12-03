@@ -11,6 +11,7 @@ import {
   upsertDocument
 } from "../config/database.js";
 import { AuthenticatedRequest, requireAdmin, requireAuth } from "../middleware/auth.js";
+import { dispatchN8nEvent } from "../services/n8nService.js";
 
 export const storeDataRouter = Router();
 
@@ -375,6 +376,16 @@ storeDataRouter.post("/chats/:chatId/messages", async (req: AuthenticatedRequest
       updatedAt: nowIso
     });
 
+    if (msgRecord.sender !== "admin") {
+      void dispatchN8nEvent("chat.message", {
+        chatId,
+        messageId: msgId,
+        customerName: body.customerName || existingChat?.customerName || req.user?.name || "Customer",
+        text: msgRecord.text,
+        createdAt: nowIso
+      });
+    }
+
     return res.status(201).json({ success: true, data: msgRecord });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });
@@ -515,6 +526,15 @@ storeDataRouter.post("/returns", requireAuth, async (req: AuthenticatedRequest, 
       createdAt: new Date().toISOString()
     };
     const { doc } = await upsertDocument("returns", id, record);
+
+    void dispatchN8nEvent("return.created", {
+      returnId: id,
+      orderId: record.orderId,
+      customerEmail: record.customerEmail,
+      reason: record.reason,
+      createdAt: record.createdAt
+    });
+
     return res.status(201).json({ success: true, data: doc });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message });

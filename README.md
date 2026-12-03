@@ -10,17 +10,18 @@
 [![MongoDB](https://img.shields.io/badge/MongoDB-7.0-47A248?style=for-the-badge&logo=mongodb&logoColor=FFFFFF)](https://www.mongodb.com/)
 [![Better Auth](https://img.shields.io/badge/Better_Auth-1.7-7C3AED?style=for-the-badge)](https://www.better-auth.com/)
 [![Gemini AI](https://img.shields.io/badge/Google_Gemini-2.5_Flash-4285F4?style=for-the-badge&logo=googlegemini&logoColor=FFFFFF)](https://ai.google.dev/)
+[![n8n](https://img.shields.io/badge/n8n-Webhooks_&_HMAC-EA4B71?style=for-the-badge&logo=n8n&logoColor=FFFFFF)](https://n8n.io/)
 [![Vercel](https://img.shields.io/badge/Vercel-Serverless-000000?style=for-the-badge&logo=vercel&logoColor=FFFFFF)](https://vercel.com/)
 
 <h3>⚡ Secure, Serverless-Ready REST API &amp; AI Engine for Zentro (<code>@zentro/api</code>)</h3>
 
 <p>
-  <a href="#-কীভাবে-কাজ-করে-how-it-works">কীভাবে কাজ করে</a> •
-  <a href="#-মূল-সুবিধাসমূহ-ও-সিকিউরিটি">সুবিধা ও সিকিউরিটি</a> •
-  <a href="#-ব্যবহৃত-টেকনোলজি-tech-stack">টেকনোলজি</a> •
-  <a href="#-সম্পূর্ণ-rest-api-এন্ডপয়েন্ট">API রেফারেন্স</a> •
-  <a href="#-লোকালি-চালানো">লোকাল সেটআপ</a> •
-  <a href="#-অনলাইন-ডিপ্লয়মেন্ট">ডিপ্লয়মেন্ট</a>
+  <a href="#how-it-works">কীভাবে কাজ করে</a> •
+  <a href="#features">সুবিধা ও সিকিউরিটি</a> •
+  <a href="#tech-stack">টেকনোলজি</a> •
+  <a href="#api-reference">API রেফারেন্স</a> •
+  <a href="#local-setup">লোকাল সেটআপ</a> •
+  <a href="#deploy">ডিপ্লয়মেন্ট</a>
 </p>
 
 </div>
@@ -32,6 +33,7 @@
 
 ---
 
+<a id="how-it-works"></a>
 ## 🧠 কীভাবে কাজ করে (How It Works)
 
 <div align="center">
@@ -48,7 +50,8 @@ flowchart LR
     SEC --> RL["🚦 Tiered Rate Limiter<br/>(Memory O(1) + MongoDB TTL Store)"]
     RL --> AUTH["🔐 Better Auth + verifyToken<br/>(Session / Bearer / Firebase ID Token)"]
     AUTH --> SAN["🧹 sanitizeNoSqlMiddleware<br/>(Blocks $gt, $ne, Prototype Pollution)"]
-    SAN --> ROUTES["📡 11 Modular REST Routers<br/>(Orders, Products, Payments, AI, Admin)"]
+    SAN --> ROUTES["📡 12 Modular REST Routers<br/>(Orders, Products, Payments, AI, n8n, Admin)"]
+    ROUTES --> N8N["🔄 n8nService (HMAC-SHA256)<br/>(Outbound Events &amp; Inbound Actions)"]
 ```
 
 1. **ইউনিফাইড এন্ট্রিপয়েন্ট (Vercel + Standalone):**
@@ -62,6 +65,7 @@ flowchart LR
 
 ---
 
+<a id="features"></a>
 ## ✨ মূল সুবিধাসমূহ ও সিকিউরিটি
 
 <table>
@@ -82,6 +86,7 @@ flowchart LR
         <li><b>টায়ার্ড রেট লিমিটিং:</b> সাধারণ API-এর জন্য O(1) ফাস্ট ইন-মেমরি স্টোর এবং Auth, Order, Upload ও AI রুটের জন্য MongoDB TTL-ভিত্তিক ডিস্ট্রিবিউটেড লিমিটার।</li>
         <li><b>SSE-সেফ কম্প্রেশন:</b> সব API রেসপন্সে gzip কম্প্রেশন, তবে <code>/stream</code> (AI চ্যাট) রুটে ০ms ফ্লাশের জন্য অটোমেটিক বাইপাস।</li>
         <li><b>Gemini 2.5 Flash AI ইঞ্জিন:</b> প্রোডাক্ট ক্যাটালগ-সচেতন সার্ভার-সাইড AI চ্যাট (<code>/api/gemini/product-chat</code> ও <code>/stream</code>) ইন-মেমরি রেসপন্স ক্যাশসহ।</li>
+        <li><b>n8n দ্বিমুখী অটোমেশন ইঞ্জিন:</b> <code>n8nService.ts</code>-এর মাধ্যমে নন-ব্লকিং আউটবাউন্ড Webhook (HMAC-SHA256 সাইন্ড, ৫s টাইমআউট, ডেলিভারি লগিং) এবং <code>/api/n8n/inbound</code> দিয়ে নিরাপদ ইনবাউন্ড অ্যাকশন।</li>
         <li><b>সম্পূর্ণ কমার্স ইকোসিস্টেম:</b> প্রোডাক্ট, ক্যাটাগরি, অর্ডার ও পার্সেল ট্র্যাকিং, ইনভয়েস, পেমেন্ট (COD/bKash/Nagad), কুপন, রিভিউ, Q&amp;A, লাইভ চ্যাট ও রিটার্নস।</li>
         <li><b>ইন্টারঅ্যাক্টিভ API Explorer:</b> নন-প্রোডাকশন মোডে <code>/</code> ও <code>/api</code>-তে বিল্ট-ইন API এক্সপ্লোরার UI (প্রোডাকশনে অটো-ডিসেবল্ড)।</li>
       </ul>
@@ -91,6 +96,7 @@ flowchart LR
 
 ---
 
+<a id="tech-stack"></a>
 ## 🛠️ ব্যবহৃত টেকনোলজি (Tech Stack)
 
 | ক্যাটাগরি | প্যাকেজ ও ভার্সন | প্রজেক্টে যে কাজে ব্যবহৃত হয়েছে |
@@ -104,9 +110,11 @@ flowchart LR
 | **Security Middleware** | `helmet` `^8.3.0`, `cors` `^2.8.5` | HTTP সিকিউরিটি হেডার ও এক্সাক্ট-অরিজিন CORS নীতি |
 | **Rate Limiting** | `express-rate-limit` `^8.7.5` | ব্রুট-ফোর্স ও স্প্যাম প্রতিরোধে ডুয়াল মেমোরি/Mongo স্টোর |
 | **Performance & Env** | `compression` `^1.8.0`, `dotenv` `^16.4.7` | রেসপন্স কম্প্রেশন ও `.env` লোডিং |
+| **Workflow Automation** | `n8n` Webhooks (`src/services/n8nService.ts`) | নন-ব্লকিং HMAC-SHA256 সাইন্ড ইভেন্ট ডেলিভারি ও ইনবাউন্ড অ্যাকশন (`crypto.timingSafeEqual`) |
 
 ---
 
+<a id="api-reference"></a>
 ## 📡 সম্পূর্ণ REST API এন্ডপয়েন্ট
 
 <details open>
@@ -155,7 +163,7 @@ flowchart LR
 </details>
 
 <details>
-<summary><b>৪. Store Data, AI Concierge &amp; Admin Tools</b> (<code>storeDataRoutes.ts</code>, <code>aiRoutes.ts</code>)</summary>
+<summary><b>৪. Store Data, AI Concierge, n8n &amp; Admin Tools</b> (<code>storeDataRoutes.ts</code>, <code>aiRoutes.ts</code>, <code>n8nRoutes.ts</code>)</summary>
 
 | Method | Endpoint | অ্যাক্সেস | কাজ |
 | :--- | :--- | :--- | :--- |
@@ -166,6 +174,9 @@ flowchart LR
 | `GET / POST / DELETE` | `/api/admin/roles`, `/api/admin/audit-logs`, `/api/admin/stats` | Admin | রোলস, অডিট লগ ও ড্যাশবোর্ড স্ট্যাটস |
 | `POST` | `/api/uploads` | Public / Auth | মিডিয়া আপলোড (৫MB লিমিট) |
 | `GET / POST` | `/api/gemini/warmup`, `/product-chat`, `/product-chat/stream` | Public | Gemini AI প্রোডাক্ট স্পেশালিস্ট চ্যাট ও SSE স্ট্রিম |
+| `GET / PUT` | `/api/n8n/config` | Admin | n8n Webhook URL, ইভেন্ট টগল ও ডেলিভারি লগ |
+| `POST` | `/api/n8n/test` &amp; `/api/n8n/trigger` | Admin | n8n ওয়েবхуক টেস্ট পিং ও ম্যানুয়াল ইভেন্ট ট্রিগার |
+| `POST` | `/api/n8n/inbound` | `X-N8N-Secret` | n8n থেকে অর্ডার স্ট্যাটাস, নোটিফিকেশন ও চ্যাট রিপ্লাই |
 
 </details>
 
@@ -187,7 +198,8 @@ backend/
 │   ├── config/                    # env (Zod), db (Mongo Cache), betterAuth, cors
 │   ├── data/                      # ডিফল্ট ক্যাটালগ ও সিড ডাটা
 │   ├── middleware/                # auth, rateLimit, validate (NoSQL), corsConfig, errorHandler
-│   ├── routes/                    # ১১টি মডুলার Express রাউটার
+│   ├── routes/                    # ১২টি মডুলার Express রাউটার (n8nRoutes.ts সহ)
+│   ├── services/                  # n8nService.ts (HMAC সাইন্ড Webhook ডেলিভারি ইঞ্জিন)
 │   ├── utils/                     # Firebase ID টোকেন ভেরিফায়ার
 │   └── views/                     # Interactive API Explorer HTML
 ├── functions/                     # Firebase Cloud Functions সাপোর্ট ফোল্ডার
@@ -200,6 +212,7 @@ backend/
 
 ---
 
+<a id="local-setup"></a>
 ## 🖥️ লোকালি চালানো
 
 ```powershell
@@ -226,6 +239,7 @@ npm start        # node dist/index.js
 
 ---
 
+<a id="deploy"></a>
 ## ☁️ অনলাইন ডিপ্লয়মেন্ট
 
 ### ১. Vercel (Serverless Express — প্রস্তাবিত)
@@ -247,6 +261,8 @@ npm start        # node dist/index.js
 | `GOOGLE_CLIENT_SECRET` | `GOCSPX-...` |
 | `GEMINI_API_KEY` | `AIza...` |
 | `GEMINI_MODEL` | `gemini-2.5-flash` |
+| `N8N_WEBHOOK_URL` | `https://your-n8n.app.n8n.cloud/webhook/zentro-events` *(ঐচ্ছিক)* |
+| `N8N_WEBHOOK_SECRET` | `n8n-shared-secret-key` *(ঐচ্ছিক — `/api/n8n/inbound` এর জন্য প্রয়োজন)* |
 
 > [!IMPORTANT]
 > `CORS_ORIGINS`-এ URL-এর শেষে কখনোই `/` দেবেন না (`https://zentro-hq.web.app` লিখবেন, `https://zentro-hq.web.app/` নয়)।

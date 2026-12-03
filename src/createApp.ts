@@ -22,6 +22,7 @@ import { storeDataRouter } from "./routes/storeDataRoutes.js";
 import { aiRouter } from "./routes/aiRoutes.js";
 import { authRouter } from "./routes/authRoutes.js";
 import { paymentRouter } from "./routes/paymentRoutes.js";
+import { n8nRouter } from "./routes/n8nRoutes.js";
 import { corsApiRouter } from "./routes/corsApiRoutes.js";
 import {
   aiRateLimiter,
@@ -191,6 +192,9 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
 
   // Server-side AI Concierge
   app.use("/api/gemini", aiRouter);
+
+  // n8n Workflow Automation & Webhooks
+  app.use("/api/n8n", n8nRouter);
 
   // Unknown /api/* routes always return clean JSON 404
   app.use("/api/*", notFoundHandler);

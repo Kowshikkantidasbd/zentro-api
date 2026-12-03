@@ -53,7 +53,11 @@ const envSchema = z
 
     // Gemini AI
     GEMINI_API_KEY: z.string().trim().optional().default(""),
-    GEMINI_MODEL: z.string().trim().optional().default("gemini-2.5-flash")
+    GEMINI_MODEL: z.string().trim().optional().default("gemini-2.5-flash"),
+
+    // n8n Workflow Automation & Webhooks (optional)
+    N8N_WEBHOOK_URL: optionalUrlSchema,
+    N8N_WEBHOOK_SECRET: z.string().trim().optional().default("")
   })
   .superRefine((data, ctx) => {
     const isProd = data.NODE_ENV === "production";
