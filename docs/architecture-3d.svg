@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="100%" height="auto" role="img" aria-label="Zentro API Request Pipeline 3D Architecture">
+  <defs>
+    <linearGradient id="pipeBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#070B14"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="p1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="p2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="p3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </linearGradient>
+    <linearGradient id="p4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <filter id="pipeShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="360" rx="20" fill="url(#pipeBg)"/>
+  <text x="50" y="52" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="22" font-weight="800" fill="#F8FAFC">Backend Security &amp; Serverless Request Pipeline</text>
+  <text x="50" y="76" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.5" fill="#94A3B8">Every API call passes through layered security, rate-limiting, dual auth, and cached database engines</text>
+
+  <!-- Stage 1 -->
+  <g filter="url(#pipeShadow)">
+    <rect x="48" y="114" width="232" height="196" rx="16" fill="#1E293B" stroke="#60A5FA" stroke-opacity="0.55" stroke-width="1.5"/>
+    <rect x="48" y="114" width="232" height="44" rx="16" fill="url(#p1)"/>
+    <text x="68" y="142" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#FFFFFF">1. Entry &amp; Guards</text>
+    <text x="68" y="182" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#93C5FD">Vercel / Standalone</text>
+    <text x="68" y="206" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Helmet Security Headers</text>
+    <text x="68" y="226" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Compression (SSE Safe)</text>
+    <text x="68" y="246" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Exact-Origin Strict CORS</text>
+    <text x="68" y="266" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• URL Path Normalizer</text>
+  </g>
+
+  <path d="M 288 210 L 330 210" stroke="#34D399" stroke-width="3" stroke-dasharray="6 4"/>
+  <polygon points="330,204 342,210 330,216" fill="#34D399"/>
+
+  <!-- Stage 2 -->
+  <g filter="url(#pipeShadow)">
+    <rect x="348" y="114" width="236" height="196" rx="16" fill="#1E293B" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.5"/>
+    <rect x="348" y="114" width="236" height="44" rx="16" fill="url(#p2)"/>
+    <text x="368" y="142" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#FFFFFF">2. Rate Limit &amp; Auth</text>
+    <text x="368" y="182" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#6EE7B7">Abuse &amp; Identity Gate</text>
+    <text x="368" y="206" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Tiered Rate Limiter</text>
+    <text x="368" y="226" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Better Auth + OAuth</text>
+    <text x="368" y="246" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Firebase ID Token Verify</text>
+    <text x="368" y="266" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• NoSQL $ Key Sanitizer</text>
+  </g>
+
+  <path d="M 592 210 L 634 210" stroke="#A78BFA" stroke-width="3" stroke-dasharray="6 4"/>
+  <polygon points="634,204 646,210 634,216" fill="#A78BFA"/>
+
+  <!-- Stage 3 -->
+  <g filter="url(#pipeShadow)">
+    <rect x="652" y="114" width="236" height="196" rx="16" fill="#1E293B" stroke="#A78BFA" stroke-opacity="0.55" stroke-width="1.5"/>
+    <rect x="652" y="114" width="236" height="44" rx="16" fill="url(#p3)"/>
+    <text x="672" y="142" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#FFFFFF">3. Domain Routers</text>
+    <text x="672" y="182" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#DDD6FE">11 Modular Express APIs</text>
+    <text x="672" y="206" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Products, Orders &amp; Invoice</text>
+    <text x="672" y="226" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Server-Side Pricing Calc</text>
+    <text x="672" y="246" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Coupons, Reviews &amp; Chat</text>
+    <text x="672" y="266" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Admin Roles &amp; Audit Logs</text>
+  </g>
+
+  <path d="M 896 210 L 938 210" stroke="#FBBF24" stroke-width="3" stroke-dasharray="6 4"/>
+  <polygon points="938,204 950,210 938,216" fill="#FBBF24"/>
+
+  <!-- Stage 4 -->
+  <g filter="url(#pipeShadow)">
+    <rect x="956" y="114" width="196" height="196" rx="16" fill="#1E293B" stroke="#FBBF24" stroke-opacity="0.55" stroke-width="1.5"/>
+    <rect x="956" y="114" width="196" height="44" rx="16" fill="url(#p4)"/>
+    <text x="976" y="142" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#FFFFFF">4. Data &amp; AI</text>
+    <text x="976" y="182" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#FDE68A">Persistence &amp; GenAI</text>
+    <text x="976" y="206" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• MongoDB Pooled Cache</text>
+    <text x="976" y="226" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Auto Startup Indexes</text>
+    <text x="976" y="246" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• Gemini 2.5 Flash AI</text>
+    <text x="976" y="266" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#CBD5E1">• JSON Error Envelope</text>
+  </g>
+</svg>

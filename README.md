@@ -1,182 +1,266 @@
 <div align="center">
 
-# 🔌 Zentro API — Standalone Backend
+<img src="./docs/hero-3d.svg" alt="Zentro Backend API 3D Banner" width="100%" />
 
-[![Node.js](https://img.shields.io/badge/Node.js-v24-green?style=for-the-badge)](https://nodejs.org/)
-[![Express](https://img.shields.io/badge/Express-4.x-lightgrey?style=for-the-badge)](https://expressjs.com/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?style=for-the-badge)](https://www.typescriptlang.org/)
-[![Better Auth](https://img.shields.io/badge/Auth-Better%20Auth-purple?style=for-the-badge)](https://better-auth.com/)
-[![MongoDB](https://img.shields.io/badge/DB-MongoDB-green?style=for-the-badge)](https://mongodb.com/)
+<br />
+
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D20.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=FFFFFF)](https://nodejs.org/)
+[![Express](https://img.shields.io/badge/Express-4.21-000000?style=for-the-badge&logo=express&logoColor=FFFFFF)](https://expressjs.com/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7_ESM-3178C6?style=for-the-badge&logo=typescript&logoColor=FFFFFF)](https://www.typescriptlang.org/)
+[![MongoDB](https://img.shields.io/badge/MongoDB-7.0-47A248?style=for-the-badge&logo=mongodb&logoColor=FFFFFF)](https://www.mongodb.com/)
+[![Better Auth](https://img.shields.io/badge/Better_Auth-1.7-7C3AED?style=for-the-badge)](https://www.better-auth.com/)
+[![Gemini AI](https://img.shields.io/badge/Google_Gemini-2.5_Flash-4285F4?style=for-the-badge&logo=googlegemini&logoColor=FFFFFF)](https://ai.google.dev/)
+[![Vercel](https://img.shields.io/badge/Vercel-Serverless-000000?style=for-the-badge&logo=vercel&logoColor=FFFFFF)](https://vercel.com/)
+
+<h3>⚡ Secure, Serverless-Ready REST API &amp; AI Engine for Zentro (<code>@zentro/api</code>)</h3>
+
+<p>
+  <a href="#-কীভাবে-কাজ-করে-how-it-works">কীভাবে কাজ করে</a> •
+  <a href="#-মূল-সুবিধাসমূহ-ও-সিকিউরিটি">সুবিধা ও সিকিউরিটি</a> •
+  <a href="#-ব্যবহৃত-টেকনোলজি-tech-stack">টেকনোলজি</a> •
+  <a href="#-সম্পূর্ণ-rest-api-এন্ডপয়েন্ট">API রেফারেন্স</a> •
+  <a href="#-লোকালি-চালানো">লোকাল সেটআপ</a> •
+  <a href="#-অনলাইন-ডিপ্লয়মেন্ট">ডিপ্লয়মেন্ট</a>
+</p>
 
 </div>
 
-> **Zentro API** একটি সম্পূর্ণ স্বয়ংসম্পূর্ণ (Standalone), প্রোডাকশন-রেডি Node.js + Express + TypeScript ব্যাকএন্ড সার্ভার।
-> এই ফোল্ডারটি ১০০% আলাদা—এখানে কোনো বাইরের ফাইলের ওপর নির্ভরতা নেই। কপি করে নিজের কম্পিউটার, VPS, Render, Railway, Vercel বা ডকার-এ সরাসরি লাইভ চালান।
+---
+
+> **Zentro API (`@zentro/api`)** একটি সম্পূর্ণ স্বয়ংসম্পূর্ণ (Standalone), প্রোডাকশন-হার্ডেন্ড **Node.js ESM + Express + TypeScript** ব্যাকএন্ড সার্ভার।  
+> এটি **Vercel Serverless**, **Render**, **Railway** এবং লোকাল **Node.js**—সব পরিবেশেই একইসাথে কাজ করে এবং এতে গ্লোবাল কানেকশন-পুল্ড MongoDB, ডুয়াল অথেনটিকেশন (**Better Auth + Firebase ID Token**), সার্ভার-সাইড অর্ডার প্রাইসিং ও **Google Gemini AI** ইন্টিগ্রেশন রয়েছে।
 
 ---
 
-## 📂 ফোল্ডার স্ট্রাকচার (১০০% পোর্টেবল)
+## 🧠 কীভাবে কাজ করে (How It Works)
+
+<div align="center">
+  <img src="./docs/architecture-3d.svg" alt="Zentro API 3D Request Pipeline" width="100%" />
+</div>
+
+### রিকোয়েস্ট লাইফসাইকেল ও সার্ভারলেস ফ্লো
+
+```mermaid
+flowchart LR
+    C["🌐 Frontend / Client"] --> ENTRY["⚡ src/index.ts & api/index.ts<br/>(CJS/ESM Interop + URL Normalizer)"]
+    ENTRY --> DBCONN["🗄️ ensureDatabaseMiddleware<br/>(Cached MongoDB Pool + Indexes)"]
+    DBCONN --> SEC["🛡️ Helmet + Compression + CORS<br/>(Strict Exact-Origin Check)"]
+    SEC --> RL["🚦 Tiered Rate Limiter<br/>(Memory O(1) + MongoDB TTL Store)"]
+    RL --> AUTH["🔐 Better Auth + verifyToken<br/>(Session / Bearer / Firebase ID Token)"]
+    AUTH --> SAN["🧹 sanitizeNoSqlMiddleware<br/>(Blocks $gt, $ne, Prototype Pollution)"]
+    SAN --> ROUTES["📡 11 Modular REST Routers<br/>(Orders, Products, Payments, AI, Admin)"]
+```
+
+1. **ইউনিফাইড এন্ট্রিপয়েন্ট (Vercel + Standalone):**
+   - `src/index.ts` Vercel-এর Express রানটাইম এবং লোকাল `npm start`—উভয়েরই এন্ট্রিপয়েন্ট হিসেবে কাজ করে (`process.env.VERCEL` থাকলে `app.listen` স্কিপ করে শুধু Express `app` এক্সপোর্ট করে)।
+   - `normalizeApiUrl()` `/health` বা `/products`-এর মতো রুট রিকোয়েস্টগুলোকে অটোমেটিক `/api/*`-এ নরমালাইজ করে।
+   - `src/createApp.ts`, `src/config/cors.ts` ও `src/middleware/rateLimit.ts`-এ **CJS/ESM `.default` আনর‍্যাপিং** থাকায় `NodeNext` ESM ও Vercel বান্ডলার দুই জায়গাতেই নির্বিঘ্নে বিল্ড হয়।
+2. **গ্লোবাল MongoDB কানেকশন ক্যাশিং (`src/config/db.ts`):**
+   - `globalThis.__eloraMongoCache`-এ MongoClient ও Db পুল সেভ থাকে, ফলে Vercel-এর ওয়ার্ম ইনভোকেশনে নতুন কানেকশন খুলতে সময় নষ্ট হয় না। স্টার্টআপে অটোমেটিক ইউনিক, টেক্সট-সার্চ ও TTL ইনডেক্স তৈরি হয়।
+3. **জিরো-ট্রাস্ট অর্ডার ও পেমেন্ট ক্যালকুলেশন:**
+   - চেকআউটের সময় ক্লায়েন্টের পাঠানো দাম বিশ্বাস না করে `orderRoutes.ts` সার্ভার থেকে আসল প্রোডাক্ট প্রাইস, ডেলিভারি চার্জ ও কুপন ডিসকাউন্ট হিসাব করে অর্ডার সেভ করে।
+
+---
+
+## ✨ মূল সুবিধাসমূহ ও সিকিউরিটি
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🔐 অথেনটিকেশন ও ডাটা সিকিউরিটি</h3>
+      <ul>
+        <li><b>ডুয়াল অথ সিস্টেম:</b> <code>better-auth</code> (Email/Password, Google OAuth, Bearer টোকেন) এবং <code>firebaseTokenVerifier.ts</code>-এর মাধ্যমে Firebase Google Sign-In ID টোকেন ভেরিফিকেশন।</li>
+        <li><b>অ্যাডমিন ও রোল গার্ড:</b> <code>ADMIN_EMAILS</code> এবং ডাটাবেস-ভিত্তিক <code>adminRoles</code> দিয়ে রোল-বেজড অ্যাক্সেস কন্ট্রোল ও অডিট লগিং।</li>
+        <li><b>স্ট্রিক্ট CORS পলিসি:</b> কোনো ওয়াইল্ডকার্ড (<code>*</code>) ছাড়াই এক্সাক্ট-অরিজিন অ্যালাউ-লিস্ট (<code>CORS_ORIGINS</code> / <code>ALLOWED_ORIGINS</code>)।</li>
+        <li><b>NoSQL ইনজেকশন প্রতিরোধ:</b> <code>sanitizeNoSqlMiddleware</code> সব রিকোয়েস্ট বডি থেকে বিপজ্জনক <code>$</code> অপারেটর ও প্রোটোটাইপ কী ফিল্টার করে।</li>
+        <li><b>সিকিউরিটি হেডার:</b> Helmet-এর মাধ্যমে HSTS (প্রোডাকশনে), COOP ও কাস্টম হেডার সুরক্ষা।</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>⚡ পারফরম্যান্স, AI ও ই-কমার্স API</h3>
+      <ul>
+        <li><b>টায়ার্ড রেট লিমিটিং:</b> সাধারণ API-এর জন্য O(1) ফাস্ট ইন-মেমরি স্টোর এবং Auth, Order, Upload ও AI রুটের জন্য MongoDB TTL-ভিত্তিক ডিস্ট্রিবিউটেড লিমিটার।</li>
+        <li><b>SSE-সেফ কম্প্রেশন:</b> সব API রেসপন্সে gzip কম্প্রেশন, তবে <code>/stream</code> (AI চ্যাট) রুটে ০ms ফ্লাশের জন্য অটোমেটিক বাইপাস।</li>
+        <li><b>Gemini 2.5 Flash AI ইঞ্জিন:</b> প্রোডাক্ট ক্যাটালগ-সচেতন সার্ভার-সাইড AI চ্যাট (<code>/api/gemini/product-chat</code> ও <code>/stream</code>) ইন-মেমরি রেসপন্স ক্যাশসহ।</li>
+        <li><b>সম্পূর্ণ কমার্স ইকোসিস্টেম:</b> প্রোডাক্ট, ক্যাটাগরি, অর্ডার ও পার্সেল ট্র্যাকিং, ইনভয়েস, পেমেন্ট (COD/bKash/Nagad), কুপন, রিভিউ, Q&amp;A, লাইভ চ্যাট ও রিটার্নস।</li>
+        <li><b>ইন্টারঅ্যাক্টিভ API Explorer:</b> নন-প্রোডাকশন মোডে <code>/</code> ও <code>/api</code>-তে বিল্ট-ইন API এক্সপ্লোরার UI (প্রোডাকশনে অটো-ডিসেবল্ড)।</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🛠️ ব্যবহৃত টেকনোলজি (Tech Stack)
+
+| ক্যাটাগরি | প্যাকেজ ও ভার্সন | প্রজেক্টে যে কাজে ব্যবহৃত হয়েছে |
+| :--- | :--- | :--- |
+| **Runtime & Language** | Node.js `>=20.0.0`, `typescript` `^5.7.2`, `tsx` `^4.19.2` | নেটিভ `NodeNext` ESM কম্পাইলেশন ও ডেভ ওয়াচ মোড |
+| **Web Framework** | `express` `^4.21.2` | মডুলার REST রাউটিং, মিডলওয়্যার চেইন ও এরর হ্যান্ডলিং |
+| **Database Driver** | `mongodb` `^7.0.0` | কানেকশন পুলিং, অ্যাগ্রিগেশন, ইনডেক্সিং ও পার্সিস্টেন্স |
+| **Auth Engine** | `better-auth` `^1.7.25` | সেশন, Bearer প্লাগইন, ইমেইল/পাসওয়ার্ড ও Google OAuth |
+| **Generative AI** | `@google/genai` `^3.3.0` | সার্ভার-সাইড Gemini 2.5 Flash চ্যাট ও SSE স্ট্রিমিং |
+| **Validation** | `zod` `^4.6.7` | স্টার্টআপ এনভায়রনমেন্ট ভ্যালিডেশন (`src/config/env.ts`) ও স্কিমা চেক |
+| **Security Middleware** | `helmet` `^8.3.0`, `cors` `^2.8.5` | HTTP সিকিউরিটি হেডার ও এক্সাক্ট-অরিজিন CORS নীতি |
+| **Rate Limiting** | `express-rate-limit` `^8.7.5` | ব্রুট-ফোর্স ও স্প্যাম প্রতিরোধে ডুয়াল মেমোরি/Mongo স্টোর |
+| **Performance & Env** | `compression` `^1.8.0`, `dotenv` `^16.4.7` | রেসপন্স কম্প্রেশন ও `.env` লোডিং |
+
+---
+
+## 📡 সম্পূর্ণ REST API এন্ডপয়েন্ট
+
+<details open>
+<summary><b>১. Health, Bootstrap &amp; System</b> (<code>healthRoutes.ts</code>, <code>configRoutes.ts</code>)</summary>
+
+| Method | Endpoint | অ্যাক্সেস | কাজ |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/health` | Public | সার্ভার হেলথ, MongoDB ও Auth স্ট্যাটাস |
+| `GET` | `/api/time` | Public | UTC ও বাংলাদেশ সময় (`Asia/Dhaka`) |
+| `GET` | `/api/bootstrap` | Public | এক রিকোয়েস্টে প্রোডাক্ট, কনফিগ ও স্টোর ইনিশিয়াল ডাটা |
+| `GET` | `/api/overview` | Public | সম্পূর্ণ স্টোর ওভারভিউ সামারি |
+| `GET / PUT` | `/api/site-config` | Public / Admin | সাইট কনফিগ, স্লাইডার ও ব্যানার ম্যানেজমেন্ট |
+
+</details>
+
+<details open>
+<summary><b>২. Authentication &amp; Users</b> (<code>betterAuth.ts</code>, <code>authRoutes.ts</code>, <code>userRoutes.ts</code>)</summary>
+
+| Method | Endpoint | অ্যাক্সেস | কাজ |
+| :--- | :--- | :--- | :--- |
+| `ALL` | `/api/auth/*` | Public / Session | Better Auth (Sign-In, Sign-Up, OAuth, Session) |
+| `POST` | `/api/auth/firebase-google` | Public | Firebase Google ID টোকেন ভেরিফাই করে সেশন ইস্যু |
+| `GET` | `/api/auth/providers` | Public | সক্রিয় Auth প্রোভাইডার তালিকা |
+| `GET / PUT` | `/api/auth/profile` | Auth | ইউজার প্রোফাইল দেখা ও আপডেট |
+| `GET / PUT` | `/api/auth/addresses` | Auth | সেভড ডেলিভারি ঠিকানা ম্যানেজমেন্ট |
+| `POST` | `/api/auth/forgot-password` | Public | পাসওয়ার্ড রিসেট রিকোয়েস্ট |
+| `POST` | `/api/admin/verify` | Auth | অ্যাডমিন রোল ও ইমেইল ভেরিফিকেশন |
+| `GET / PUT` | `/api/users` &amp; `/api/users/:id` | Admin | কাস্টমার/ইউজার লিস্ট ও আপডেট |
+
+</details>
+
+<details>
+<summary><b>৩. Products, Orders, Payments &amp; Coupons</b> (<code>productRoutes.ts</code>, <code>orderRoutes.ts</code>, <code>paymentRoutes.ts</code>, <code>couponRoutes.ts</code>)</summary>
+
+| Method | Endpoint | অ্যাক্সেস | কাজ |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/products` &amp; `/api/products/:id` | Public | প্রোডাক্ট লিস্ট (ফিল্টার/সার্চ/সর্ট) ও ডিটেইলস |
+| `POST / PUT / DELETE` | `/api/products` &amp; `/api/products/:id` | Admin | প্রোডাক্ট তৈরি, আপডেট ও ডিলিট |
+| `GET` | `/api/categories` | Public | কাউন্টসহ সব ক্যাটাগরি |
+| `POST` | `/api/orders/calculate` &amp; `/api/orders` | Public / Auth | সার্ভার-সাইড প্রাইস ক্যালকুলেশন ও অর্ডার তৈরি |
+| `GET` | `/api/orders/track/:query` &amp; `/api/orders/invoice/:orderId` | Public / Auth | পার্সেল ট্র্যাকিং ও ইনভয়েস ডাটা |
+| `PUT / DELETE` | `/api/orders/:id` &amp; `/api/orders/:id/status` | Auth / Admin | অর্ডার ও স্ট্যাটাস আপডেট |
+| `GET / POST` | `/api/payments/methods`, `/initiate`, `/verify`, `/status/:id` | Public / Auth | পেমেন্ট মেথড, ইনিশিয়েট ও ভেরিফিকেশন |
+| `GET / POST / PUT / DELETE` | `/api/coupons/public`, `/validate`, `/` | Public / Admin | কুপন ভ্যালিডেশন ও ম্যানেজমেন্ট |
+
+</details>
+
+<details>
+<summary><b>৪. Store Data, AI Concierge &amp; Admin Tools</b> (<code>storeDataRoutes.ts</code>, <code>aiRoutes.ts</code>)</summary>
+
+| Method | Endpoint | অ্যাক্সেস | কাজ |
+| :--- | :--- | :--- | :--- |
+| `GET / PUT` | `/api/cart` | Auth | ইউজার কার্ট সিঙ্ক |
+| `GET / POST / PUT / DELETE` | `/api/shops`, `/api/reviews`, `/api/questions` | Public / Auth / Admin | মার্চেন্ট শপ, প্রোডাক্ট রিভিউ ও Q&amp;A |
+| `GET / POST / PUT / DELETE` | `/api/chats`, `/api/chats/:chatId/messages` | Public / Auth / Admin | কাস্টমার-সাপোর্ট লাইভ চ্যাট |
+| `GET / POST / PUT` | `/api/notifications`, `/api/returns`, `/api/ad-boards` | Auth / Admin | নোটিফিকেশন, রিটার্ন ও অ্যাড-বোর্ড |
+| `GET / POST / DELETE` | `/api/admin/roles`, `/api/admin/audit-logs`, `/api/admin/stats` | Admin | রোলস, অডিট লগ ও ড্যাশবোর্ড স্ট্যাটস |
+| `POST` | `/api/uploads` | Public / Auth | মিডিয়া আপলোড (৫MB লিমিট) |
+| `GET / POST` | `/api/gemini/warmup`, `/product-chat`, `/product-chat/stream` | Public | Gemini AI প্রোডাক্ট স্পেশালিস্ট চ্যাট ও SSE স্ট্রিম |
+
+</details>
+
+---
+
+## 📂 ফোল্ডার স্ট্রাকচার
 
 ```text
 backend/
-├── render.yaml                   # Render.com ১-ক্লিক ডিপ্লয়মেন্ট
-├── vercel.json                   # Vercel সার্ভারলেস কনফিগ
-├── Dockerfile                    # ডকার কন্টেইনার বিল্ড
-├── package.json                  # স্বতন্ত্র ডিপেন্ডেন্সি ও স্ক্রিপ্ট
-├── tsconfig.json                 # TypeScript কনফিগারেশন
-├── .env.example                  # এনভায়রনমেন্ট ভেরিয়েবল টেমপ্লেট
+├── docs/                          # README 3D ব্যানার ও পাইপলাইন SVG ডায়াগ্রাম
+│   ├── hero-3d.svg
+│   └── architecture-3d.svg
 ├── api/
-│   └── index.ts                  # Vercel সার্ভারলেস হ্যান্ডলার
+│   └── index.ts                   # Vercel হ্যান্ডলার ফাংশন (লিগ্যাসি/সাপোর্ট)
 ├── src/
-│   ├── index.ts                  # স্ট্যান্ডালোন সার্ভার এন্ট্রি (পোর্ট: 5000)
-│   ├── createApp.ts              # শেয়ার্ড Express অ্যাপ ফ্যাক্টরি
-│   ├── config/
-│   │   ├── betterAuth.ts         # Better Auth ইঞ্জিন (Email/Pass, Google OAuth, Bearer)
-│   │   └── database.ts           # MongoDB / JSON ডাটা স্টোর
-│   ├── data/
-│   │   ├── catalog.ts            # প্রোডাক্ট ক্যাটালগ
-│   │   └── defaultData.ts        # ডিফল্ট প্রোডাক্ট, ক্যাটাগরি, কুপন
-│   ├── middleware/
-│   │   ├── auth.ts               # Auth সেশন, Bearer ও Admin ভেরিফিকেশন
-│   │   └── rateLimiter.ts        # স্লাইডিং উইন্ডো রেট লিমিটার
-│   ├── routes/
-│   │   ├── authRoutes.ts         # /api/auth/*
-│   │   ├── productRoutes.ts      # /api/products & /api/categories
-│   │   ├── orderRoutes.ts        # /api/orders, track & invoice
-│   │   ├── couponRoutes.ts       # /api/coupons & validate
-│   │   ├── configRoutes.ts       # /api/site-config
-│   │   ├── storeDataRoutes.ts    # /api/shops, reviews, questions
-│   │   ├── userRoutes.ts         # /api/admin/verify & /api/users
-│   │   ├── aiRoutes.ts           # /api/gemini/product-chat
-│   │   └── healthRoutes.ts       # /api/health, /api/time, /api/overview
-│   └── views/
-│       └── explorerPage.ts       # Interactive Live API Explorer UI
-└── stubs/                        # Node.js শিম ফাইলসমূহ
+│   ├── index.ts                   # ইউনিফাইড Vercel Express ও স্ট্যান্ডালোন সার্ভার এন্ট্রি
+│   ├── createApp.ts               # Express অ্যাপ ফ্যাক্টরি, মিডলওয়্যার চেইন ও DB গার্ড
+│   ├── app.ts                     # এক্সপোর্ট ব্রিজ
+│   ├── config/                    # env (Zod), db (Mongo Cache), betterAuth, cors
+│   ├── data/                      # ডিফল্ট ক্যাটালগ ও সিড ডাটা
+│   ├── middleware/                # auth, rateLimit, validate (NoSQL), corsConfig, errorHandler
+│   ├── routes/                    # ১১টি মডুলার Express রাউটার
+│   ├── utils/                     # Firebase ID টোকেন ভেরিফায়ার
+│   └── views/                     # Interactive API Explorer HTML
+├── functions/                     # Firebase Cloud Functions সাপোর্ট ফোল্ডার
+├── vercel.json                    # Vercel কনফিগারেশন
+├── render.yaml                    # Render.com ১-ক্লিক কনফিগ
+├── railway.json                   # Railway Nixpacks কনফিগ
+├── tsconfig.json                  # TypeScript NodeNext ESM কনফিগ
+└── package.json
 ```
 
 ---
 
 ## 🖥️ লোকালি চালানো
 
-```bash
-# ১. ব্যাকএন্ড ফোল্ডারে যান
+```powershell
+# ১. backend ফোল্ডারে যান
 cd backend
 
-# ২. প্যাকেজ ইনস্টল করুন
+# ২. ডিপেন্ডেন্সি ইনস্টল করুন
 npm install
 
 # ৩. এনভায়রনমেন্ট ফাইল তৈরি করুন
-cp .env.example .env
+Copy-Item .env.example .env
 
-# ৪. .env ফাইলটি এডিট করে আপনার REAL ভ্যালু যোগ করুন
-#    (MONGODB_URI, BETTER_AUTH_SECRET, BETTER_AUTH_URL, CORS_ORIGINS ইত্যাদি)
-
-# ৫. ডেভেলপমেন্ট সার্ভার চালু করুন
+# ৪. backend/.env ফাইলে আপনার REAL ভ্যালু বসান (MONGODB_URI, BETTER_AUTH_SECRET ইত্যাদি)
+# ৫. ডেভেলপমেন্ট সার্ভার চালু করুন (http://localhost:5000)
 npm run dev
-
-# ৬. ব্রাউজারে ওপেন করুন:
-#    http://localhost:5000/       → API Explorer
-#    http://localhost:5000/api     → একই এক্সপ্লোরার
-#    http://localhost:5000/api/overview → লাইভ জেএসও ওভারভিউ
 ```
 
-**প্রোডাকশন বিল্ড ও রান:**
-```bash
-npm run build
-npm start
+**প্রোডাকশন বিল্ড ও চালানো:**
+```powershell
+npm run lint     # tsc --noEmit
+npm run build    # dist/ ফোল্ডারে কম্পাইল
+npm start        # node dist/index.js
 ```
 
 ---
 
-## ☁️ অনলাইনে আলাদাভাবে লাইভ করা
+## ☁️ অনলাইন ডিপ্লয়মেন্ট
 
-### ১. Render.com (সহজ ও ফ্রি)
-- রেন্ডার-এ নতুন **Web Service** খুলুন
-- **Root Directory:** `backend`
+### ১. Vercel (Serverless Express — প্রস্তাবিত)
+1. Vercel ড্যাশবোর্ডে `zentro-api` প্রোজেক্টের **Root Directory** খালি/রুট (`backend` রিপো) রাখুন।
+2. `vercel-build` (`npm run build`) ও `src/index.ts` স্বয়ংক্রিয়ভাবে Vercel-এ বিল্ড ও সার্ভ হবে।
+3. **Settings → Environment Variables**-এ নিচের ভ্যালুগুলো সেট করুন (কখনোই `.env.example`-এ আসল সিক্রেট কমিট করবেন না):
+
+| ভেরিয়েবল | উদাহরণ মান |
+| :--- | :--- |
+| `NODE_ENV` | `production` |
+| `MONGODB_URI` | `mongodb+srv://...` |
+| `MONGODB_DB_NAME` | `digitalshoptm` |
+| `BETTER_AUTH_SECRET` | `৩২+ অক্ষরের র্যান্ডম সিক্রেট` |
+| `BETTER_AUTH_URL` | `https://zentro-api.vercel.app` |
+| `CORS_ORIGINS` | `https://zentro-hq.web.app,https://zentro-hq.firebaseapp.com` |
+| `FIREBASE_PROJECT_ID` | `zentro-hq` |
+| `ADMIN_EMAILS` | `adittod296@gmail.com` |
+| `GOOGLE_CLIENT_ID` | `...apps.googleusercontent.com` |
+| `GOOGLE_CLIENT_SECRET` | `GOCSPX-...` |
+| `GEMINI_API_KEY` | `AIza...` |
+| `GEMINI_MODEL` | `gemini-2.5-flash` |
+
+> [!IMPORTANT]
+> `CORS_ORIGINS`-এ URL-এর শেষে কখনোই `/` দেবেন না (`https://zentro-hq.web.app` লিখবেন, `https://zentro-hq.web.app/` নয়)।
+
+### ২. Render.com / Railway
 - **Build Command:** `npm install && npm run build`
 - **Start Command:** `npm start`
 - **Health Check Path:** `/api/health`
-
-**এনভায়রনমেন্ট ভেরিয়েবল (Render Dashboard → Environment Variables):**
-
-| ভেরিয়েবল | উদাহরণ মান |
-|-----------|------------|
-| `NODE_ENV` | `production` |
-| `MONGODB_URI` | `mongodb+srv://...` |
-| `BETTER_AUTH_SECRET` | `৩২+ অক্ষরের র্যান্ডম স্ট্রিং` |
-| `BETTER_AUTH_URL` | `https://zenro-api.onrender.com` |
-| `CORS_ORIGINS` | `https://zenro-frontend.web.app,https://zenro-frontend.firebaseapp.com` |
-| `GEMINI_API_KEY` | `আপনার-জিমিনি-কী` |
-| `FIREBASE_PROJECT_ID` | `আপনার-ফায়ারবেস-প্রোজেক্ট-আইডি` |
-| `ADMIN_EMAILS` | `adittod296@gmail.com` |
-
-### ২. Vercel
-- ভার্সেল-ে নতুন প্রজেক্ট খুলে Root Directory হিসেবে `backend` দিন
-- `vercel-build` ও `vercel.json` স্বয়ংক্রিয়ভাবে Express API বিল্ড ও ডিপ্লয় করবে
-
-### ৩. Railway / Docker / VPS
-```bash
-cd backend
-docker build -t zentro-api .
-docker run -p 5000:5000 \
-  -e NODE_ENV=production \
-  -e MONGODB_URI="mongodb+srv://..." \
-  -e BETTER_AUTH_SECRET="..." \
-  -e BETTER_AUTH_URL="https://zenro-api.onrender.com" \
-  -e CORS_ORIGINS="https://zenro-frontend.web.app" \
-  -e ADMIN_EMAILS="adittod296@gmail.com" \
-  zentro-api
-```
-
----
-
-## 🌐 ফ্রন্টএন্ডের সাথে কানেক্ট করা
-
-ব্যাকএন্ড লাইভ হলে আপনি যে URL পাবেন (উদাহরণ: `https://zenro-api.onrender.com`), फ्रंटএন্ডের `.env`-এ সেটি বসান:
-
-```env
-# frontend/.env
-VITE_API_BASE_URL=https://zenro-api.onrender.com
-```
-
-তারপর ফ্রন্টএন্ড বিল্ড ও ডিপ্লয় করুন:
-```bash
-cd ../frontend
-npm run build
-npm run deploy:firebase
-```
-
----
-
-## 📋 সম্পূর্ণ REST API তালিকা
-
-| Method | Endpoint | কাজ |
-|--------|----------|-----|
-| `GET` | `/api` | Interactive Live API Explorer ড্যাশবোর্ড |
-| `GET` | `/api/overview` | সম্পূর্ণ স্টোর ওভারভিউ জেএসও |
-| `GET` | `/api/products` | সব প্রোডাক্ট (`?category=`, `?search=`, `?sort=`) |
-| `GET` | `/api/products/:id` | নির্দিষ্ট পণ্যের ডাটা |
-| `GET` | `/api/categories` | সব ক্যাটাগরি |
-| `GET` | `/api/coupons/public` | অ্যাক্টিভ প্রোমো কোড |
-| `POST` | `/api/coupons/validate` | কুপন ডিসকাউন্ট যাচাই |
-| `GET` | `/api/site-config` | স্টোর কনফিগ, ব্যানার, স্লাইডার |
-| `GET` | `/api/shops` | লাইভ মার্চেন্ট শপ |
-| `GET` | `/api/reviews` | কাস্টমার রিভিউ |
-| `GET` | `/api/questions` | প্রোডাক্ট প্রশ্ন-উত্তর |
-| `GET / POST` | `/api/orders` | অর্ডার লিস্ট ও প্লেসমেন্ট |
-| `GET` | `/api/orders/track/:query` | পার্সেল ট্র্যাকিং |
-| `GET` | `/api/orders/invoice/:orderId` | প্রিন্টেবল ইনভয়েস |
-| `POST` | `/api/auth/sign-in/email` | ইমেইল ও পাসওয়ার্ড সাইন-ইন |
-| `POST` | `/api/admin/verify` | অ্যাড민 রোল ভেরিফিকেশন |
-| `POST` | `/api/gemini/product-chat` | AI প্রোডাক্ট স্পেশালিস্ট চ্যাট |
-| `GET` | `/api/health` | সার্ভার হেলথ ও অথ স্ট্যাটাস |
-| `GET` | `/api/time` | UTC ও বাংলাদেশ সময় |
 
 ---
 
 <div align="center">
 
-**Zentro API** — Proudly built for Digital Shop T.M  
-**Admin Contact:** adittod296@gmail.com
+**Zentro Core API (`@zentro/api`)** — Built with Node.js, Express, TypeScript, MongoDB &amp; Gemini AI  
+**Frontend:** `https://zentro-hq.web.app` • **Admin:** `adittod296@gmail.com`
 
 </div>

@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="100%" height="auto" role="img" aria-label="Zentro API Backend 3D Banner">
+  <defs>
+    <linearGradient id="bgGradApi" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#050814"/>
+      <stop offset="50%" stop-color="#0B1324"/>
+      <stop offset="100%" stop-color="#06282A"/>
+    </linearGradient>
+    <radialGradient id="glowEmerald" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowBlue" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cardGlassApi" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.13"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+    </linearGradient>
+    <linearGradient id="emTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="emLeft" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#065F46"/>
+    </linearGradient>
+    <linearGradient id="emRight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#064E3B"/>
+    </linearGradient>
+    <linearGradient id="skyTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#93C5FD"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="skyLeft" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1E40AF"/>
+    </linearGradient>
+    <linearGradient id="skyRight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <linearGradient id="purpTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F0ABFC"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="purpLeft" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#9333EA"/>
+      <stop offset="100%" stop-color="#581C87"/>
+    </linearGradient>
+    <linearGradient id="purpRight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7E22CE"/>
+      <stop offset="100%" stop-color="#3B0764"/>
+    </linearGradient>
+    <filter id="shadowApi" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000000" flood-opacity="0.58"/>
+    </filter>
+    <pattern id="gridApi" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#94A3B8" stroke-opacity="0.08" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="380" rx="22" fill="url(#bgGradApi)"/>
+  <rect width="1200" height="380" rx="22" fill="url(#gridApi)"/>
+  <circle cx="940" cy="180" r="245" fill="url(#glowEmerald)"/>
+  <circle cx="230" cy="110" r="220" fill="url(#glowBlue)"/>
+
+  <!-- 3D Glass Card -->
+  <g filter="url(#shadowApi)">
+    <rect x="46" y="42" width="680" height="296" rx="20" fill="url(#cardGlassApi)" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.5"/>
+  </g>
+  <rect x="46" y="42" width="680" height="6" rx="3" fill="url(#emTop)" opacity="0.9"/>
+
+  <rect x="78" y="72" width="256" height="30" rx="15" fill="#10B981" fill-opacity="0.18" stroke="#34D399" stroke-opacity="0.5"/>
+  <circle cx="96" cy="87" r="5" fill="#34D399"/>
+  <text x="110" y="92" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#6EE7B7" letter-spacing="0.8">@ZENTRO/API • SERVERLESS &amp; REST</text>
+
+  <text x="78" y="156" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="52" font-weight="800" fill="#FFFFFF" letter-spacing="-0.8">Zentro Core API</text>
+  <text x="78" y="192" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="18.5" font-weight="500" fill="#CBD5E1">Node.js 20+ ESM • Express 4 • TypeScript • MongoDB 7 • Gemini AI</text>
+
+  <g font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13" font-weight="600">
+    <rect x="78" y="220" width="150" height="34" rx="10" fill="#0B1324" fill-opacity="0.78" stroke="#34D399" stroke-opacity="0.45"/>
+    <text x="96" y="242" fill="#6EE7B7">🛡️ Helmet + CORS</text>
+
+    <rect x="240" y="220" width="166" height="34" rx="10" fill="#0B1324" fill-opacity="0.78" stroke="#60A5FA" stroke-opacity="0.45"/>
+    <text x="258" y="242" fill="#93C5FD">🔑 Better Auth + FB</text>
+
+    <rect x="418" y="220" width="168" height="34" rx="10" fill="#0B1324" fill-opacity="0.78" stroke="#C084FC" stroke-opacity="0.45"/>
+    <text x="436" y="242" fill="#E9D5FF">⚡ Vercel + Render</text>
+
+    <rect x="78" y="266" width="162" height="34" rx="10" fill="#0B1324" fill-opacity="0.78" stroke="#2DD4BF" stroke-opacity="0.45"/>
+    <text x="96" y="288" fill="#99F6E4">🗄️ Cached MongoDB</text>
+
+    <rect x="252" y="266" width="164" height="34" rx="10" fill="#0B1324" fill-opacity="0.78" stroke="#FBBF24" stroke-opacity="0.45"/>
+    <text x="270" y="288" fill="#FDE68A">🚦 TTL Rate Limiter</text>
+
+    <rect x="428" y="266" width="166" height="34" rx="10" fill="#0B1324" fill-opacity="0.78" stroke="#F472B6" stroke-opacity="0.45"/>
+    <text x="446" y="288" fill="#FBCFE8">🧠 Gemini 2.5 SSE</text>
+  </g>
+
+  <!-- 3D Isometric Server Cluster (Right) -->
+  <g filter="url(#shadowApi)">
+    <polygon points="955,252 1115,187 955,122 795,187" fill="#1E293B" stroke="#475569" stroke-width="1.5"/>
+    <polygon points="795,187 955,252 955,274 795,209" fill="#0F172A"/>
+    <polygon points="1115,187 955,252 955,274 1115,209" fill="#020617"/>
+  </g>
+
+  <!-- Main Server Cube (Emerald) -->
+  <g filter="url(#shadowApi)">
+    <polygon points="955,70 1024,102 955,134 886,102" fill="url(#emTop)"/>
+    <polygon points="886,102 955,134 955,206 886,174" fill="url(#emLeft)"/>
+    <polygon points="1024,102 955,134 955,206 1024,174" fill="url(#emRight)"/>
+    <text x="932" y="166" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="800" fill="#ECFDF5">API</text>
+  </g>
+
+  <!-- Left Cube (Blue - MongoDB) -->
+  <g filter="url(#shadowApi)">
+    <polygon points="844,142 894,165 844,188 794,165" fill="url(#skyTop)"/>
+    <polygon points="794,165 844,188 844,238 794,215" fill="url(#skyLeft)"/>
+    <polygon points="894,165 844,188 844,238 894,215" fill="url(#skyRight)"/>
+    <text x="810" y="206" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="800" fill="#EFF6FF">DB</text>
+  </g>
+
+  <!-- Right Cube (Purple - Auth/AI) -->
+  <g filter="url(#shadowApi)">
+    <polygon points="1066,136 1116,159 1066,182 1016,159" fill="url(#purpTop)"/>
+    <polygon points="1016,159 1066,182 1066,232 1016,209" fill="url(#purpLeft)"/>
+    <polygon points="1116,159 1066,182 1066,232 1116,209" fill="url(#purpRight)"/>
+    <text x="1027" y="200" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="800" fill="#FAF5FF">ZOD</text>
+  </g>
+
+  <!-- Floating Tech Chips -->
+  <rect x="784" y="70" width="114" height="28" rx="14" fill="#0B1324" stroke="#34D399" stroke-width="1.2"/>
+  <text x="802" y="88" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#6EE7B7">Express 4</text>
+
+  <rect x="1038" y="70" width="118" height="28" rx="14" fill="#0B1324" stroke="#60A5FA" stroke-width="1.2"/>
+  <text x="1054" y="88" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#93C5FD">MongoDB 7</text>
+
+  <rect x="892" y="296" width="134" height="30" rx="15" fill="#0B1324" stroke="#C084FC" stroke-width="1.2"/>
+  <text x="909" y="315" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#E9D5FF">NodeNext ESM</text>
+</svg>
