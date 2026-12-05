@@ -163,7 +163,12 @@ function loadEnv() {
     : process.env.VERCEL_URL
     ? `https://${process.env.VERCEL_URL}`
     : "";
-  const effectiveAuthUrl = data.BETTER_AUTH_URL || vercelAutoUrl || `http://localhost:${data.PORT}`;
+  const rawAuthUrl = (data.BETTER_AUTH_URL || "").replace(/\/+$/, "");
+  const isLocalAuthUrl = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawAuthUrl);
+  const effectiveAuthUrl =
+    process.env.VERCEL && (!rawAuthUrl || isLocalAuthUrl) && vercelAutoUrl
+      ? vercelAutoUrl
+      : rawAuthUrl || vercelAutoUrl || `http://localhost:${data.PORT}`;
 
   const combinedOriginRaw = [data.CORS_ORIGINS, data.ALLOWED_ORIGINS, data.FRONTEND_URL]
     .filter(Boolean)
