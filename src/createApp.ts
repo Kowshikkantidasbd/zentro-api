@@ -94,6 +94,9 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
   app.use(corsMiddleware);
   app.options("*", corsMiddleware);
 
+  // Ensure MongoDB connection after CORS headers are applied (so 503 never lacks CORS)
+  app.use(ensureDatabaseMiddleware);
+
   // Tiered rate limiters scoped to /api (uses Express req.ip via trust proxy)
   app.use("/api", apiRateLimiter);
   app.use("/api/auth/sign-in", authRateLimiter);
@@ -235,7 +238,10 @@ export function normalizeApiUrl(req: Request): void {
 /**
  * Ensures MongoDB is connected on each serverless invocation before routes execute.
  */
-export async function ensureDatabaseMiddleware(_req: Request, res: Response, next: NextFunction) {
+export async function ensureDatabaseMiddleware(req: Request, res: Response, next: NextFunction) {
+  if (req.method === "OPTIONS") {
+    return next();
+  }
   try {
     await connectMongo();
     return next();

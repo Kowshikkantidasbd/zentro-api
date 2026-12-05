@@ -3,7 +3,7 @@ import http from "http";
 import express, { type Express } from "express";
 import { env } from "./config/env.js";
 import { connectMongo, closeMongo } from "./config/db.js";
-import { createStandaloneApp, normalizeApiUrl, ensureDatabaseMiddleware } from "./app.js";
+import { createStandaloneApp, normalizeApiUrl } from "./app.js";
 
 const expressFn: any = (express as any).default || express;
 const app: Express = expressFn();
@@ -12,7 +12,6 @@ app.use((req, _res, next) => {
   normalizeApiUrl(req);
   next();
 });
-app.use(ensureDatabaseMiddleware);
 app.use(createStandaloneApp());
 
 let server: http.Server | null = null;

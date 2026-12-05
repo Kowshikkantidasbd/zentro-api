@@ -107,6 +107,9 @@ const envSchema = z
     }
 
     if (isProd) {
+      const hasVercelUrl = Boolean(
+        process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL
+      );
       if (!data.MONGODB_URI) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -121,14 +124,14 @@ const envSchema = z
           message: "BETTER_AUTH_SECRET must be at least 32 characters in production"
         });
       }
-      if (!data.BETTER_AUTH_URL) {
+      if (!data.BETTER_AUTH_URL && !hasVercelUrl) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["BETTER_AUTH_URL"],
           message: "BETTER_AUTH_URL is required in production"
         });
       }
-      if (origins.length === 0) {
+      if (origins.length === 0 && !process.env.VERCEL) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["CORS_ORIGINS"],
@@ -171,6 +174,12 @@ function loadEnv() {
       ? ["http://localhost:5173", "http://localhost:3000"]
       : [];
 
+  const fallbackVercelOrigins =
+    process.env.VERCEL &&
+    (!combinedOriginRaw || combinedOriginRaw.includes("zenro-frontend.web.app"))
+      ? ["https://zentro-hq.web.app", "https://zentro-hq.firebaseapp.com"]
+      : [];
+
   const allowedOrigins = Array.from(
     new Set([
       ...combinedOriginRaw
@@ -178,7 +187,8 @@ function loadEnv() {
         .map((s) => s.trim())
         .filter(Boolean)
         .map((s) => new URL(s).origin),
-      ...fallbackDevOrigins
+      ...fallbackDevOrigins,
+      ...fallbackVercelOrigins
     ])
   );
 
