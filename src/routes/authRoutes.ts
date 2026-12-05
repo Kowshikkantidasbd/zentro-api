@@ -19,14 +19,19 @@ import {
 export const authRouter = Router();
 
 // GET /api/auth/providers - Expose configured social providers
-authRouter.get("/providers", (_req: Request, res: Response) => {
+authRouter.get("/providers", (req: Request, res: Response) => {
   const firebaseGoogle = isFirebaseGoogleConfigured();
+  const fwdHost = req.headers["x-forwarded-host"] || req.headers.host;
+  const hostStr = Array.isArray(fwdHost) ? fwdHost[0] : fwdHost;
+  const proto = req.headers["x-forwarded-proto"] === "https" || process.env.VERCEL ? "https" : req.protocol || "http";
+  const resolvedOrigin = hostStr ? `${proto}://${hostStr.split(",")[0].trim()}` : "";
   return res.json({
     success: true,
     emailAndPassword: true,
     google: hasGoogleOAuth || firebaseGoogle,
     betterAuthGoogle: hasGoogleOAuth,
     firebaseGoogle,
+    googleCallbackUrl: resolvedOrigin ? `${resolvedOrigin}/api/auth/callback/google` : undefined,
     engine: hasGoogleOAuth ? "better-auth" : firebaseGoogle ? "firebase+better-auth" : "better-auth"
   });
 });

@@ -42,9 +42,25 @@ function createBetterAuthOptions(useMongo: boolean) {
   const db = useMongo ? getMongoDbSync() : null;
   const client = useMongo ? getMongoClient() : null;
 
+  const dynamicAllowedHosts = new Set<string>([
+    "localhost:5000",
+    "127.0.0.1:5000",
+    "localhost:3000",
+    "*.vercel.app"
+  ]);
+  try {
+    dynamicAllowedHosts.add(new URL(BASE_URL).host);
+  } catch {}
+
   return {
     appName: "Zentro",
-    baseURL: BASE_URL,
+    baseURL: process.env.VERCEL
+      ? {
+          allowedHosts: Array.from(dynamicAllowedHosts),
+          fallback: BASE_URL,
+          protocol: "https" as const
+        }
+      : BASE_URL,
     basePath: "/api/auth",
     secret: AUTH_SECRET,
     database: db
@@ -130,6 +146,7 @@ function createBetterAuthOptions(useMongo: boolean) {
       return Array.from(origins);
     },
     advanced: {
+      trustedProxyHeaders: true,
       cookiePrefix: "better-auth",
       useSecureCookies: IS_HTTPS_ENV,
       defaultCookieAttributes: IS_HTTPS_ENV
