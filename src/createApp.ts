@@ -10,7 +10,7 @@ import { toNodeHandler } from "better-auth/node";
 import { env } from "./config/env.js";
 import { connectMongo } from "./config/db.js";
 import { createCorsMiddleware } from "./config/cors.js";
-import { auth } from "./config/betterAuth.js";
+import { getAuth } from "./config/betterAuth.js";
 import { UPLOADS_DIR } from "./config/database.js";
 import { productRouter, handleListCategories } from "./routes/productRoutes.js";
 import { orderRouter } from "./routes/orderRoutes.js";
@@ -104,13 +104,19 @@ export function registerBackendRoutes(app: Express, options: BackendMountOptions
   app.use("/api/gemini", aiRateLimiter);
 
   // Mount Better Auth core handler BEFORE express.json() so raw body stream stays intact
-  const betterAuthNodeHandler = toNodeHandler(auth);
+  let cachedAuthRef: ReturnType<typeof getAuth> | null = null;
+  let cachedAuthHandler: ReturnType<typeof toNodeHandler> | null = null;
   app.all("/api/auth/*", (req: Request, res: Response, next: NextFunction) => {
     const cleanPath = req.path.replace(/\/+$/, "");
     if (CUSTOM_AUTH_SUBPATHS.has(cleanPath)) {
       return next();
     }
-    return betterAuthNodeHandler(req, res);
+    const currentAuth = getAuth();
+    if (!cachedAuthHandler || cachedAuthRef !== currentAuth) {
+      cachedAuthRef = currentAuth;
+      cachedAuthHandler = toNodeHandler(currentAuth);
+    }
+    return cachedAuthHandler(req, res);
   });
 
   // Larger body parser scoped strictly to upload route (5mb); 100kb default everywhere else

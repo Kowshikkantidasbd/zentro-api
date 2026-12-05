@@ -25,8 +25,9 @@ authRouter.get("/providers", (_req: Request, res: Response) => {
     success: true,
     emailAndPassword: true,
     google: hasGoogleOAuth || firebaseGoogle,
+    betterAuthGoogle: hasGoogleOAuth,
     firebaseGoogle,
-    engine: firebaseGoogle ? "firebase+better-auth" : "better-auth"
+    engine: hasGoogleOAuth ? "better-auth" : firebaseGoogle ? "firebase+better-auth" : "better-auth"
   });
 });
 

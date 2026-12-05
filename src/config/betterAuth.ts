@@ -1,15 +1,18 @@
 import crypto from "crypto";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
+import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { bearer } from "better-auth/plugins";
 import { fromNodeHeaders } from "better-auth/node";
 import type { Request } from "express";
 import { env } from "./env.js";
+import { getMongoClient, getMongoDbSync } from "./db.js";
 import {
   loadBetterAuthTables,
   scheduleBetterAuthFlush,
   upsertDocument,
-  getDocument
+  getDocument,
+  findOneByField
 } from "./database.js";
 
 export const SUPER_ADMIN_EMAILS = (
@@ -33,189 +36,224 @@ export const persistBetterAuthNow = () => {
   scheduleBetterAuthFlush(betterAuthTables);
 };
 
-export const auth = betterAuth({
-  appName: "Zentro",
-  baseURL: BASE_URL,
-  basePath: "/api/auth",
-  secret: AUTH_SECRET,
-  database: memoryAdapter(betterAuthTables),
-  emailAndPassword: {
-    enabled: true,
-    minPasswordLength: 8,
-    autoSignIn: true
-  },
-  ...(hasGoogleOAuth
-    ? {
-        socialProviders: {
-          google: {
-            clientId: process.env.GOOGLE_CLIENT_ID!,
-            clientSecret: process.env.GOOGLE_CLIENT_SECRET!
+function createBetterAuthOptions(useMongo: boolean) {
+  const db = useMongo ? getMongoDbSync() : null;
+  const client = useMongo ? getMongoClient() : null;
+
+  return {
+    appName: "Zentro",
+    baseURL: BASE_URL,
+    basePath: "/api/auth",
+    secret: AUTH_SECRET,
+    database: db
+      ? mongodbAdapter(db, {
+          client: client ?? undefined,
+          transaction: false
+        })
+      : memoryAdapter(betterAuthTables),
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 8,
+      autoSignIn: true
+    },
+    ...(hasGoogleOAuth
+      ? {
+          socialProviders: {
+            google: {
+              clientId: process.env.GOOGLE_CLIENT_ID!,
+              clientSecret: process.env.GOOGLE_CLIENT_SECRET!
+            }
+          }
+        }
+      : {}),
+    plugins: [bearer()],
+    user: {
+      additionalFields: {
+        username: {
+          type: "string" as const,
+          required: false,
+          defaultValue: ""
+        },
+        phone: {
+          type: "string" as const,
+          required: false,
+          defaultValue: ""
+        },
+        role: {
+          type: "string" as const,
+          required: false,
+          defaultValue: "user",
+          input: false
+        },
+        avatar: {
+          type: "string" as const,
+          required: false,
+          defaultValue: ""
+        },
+        status: {
+          type: "string" as const,
+          required: false,
+          defaultValue: "active",
+          input: false
+        }
+      }
+    },
+    trustedOrigins: (request?: globalThis.Request) => {
+      const origins = new Set<string>([BASE_URL, ...env.allowedOrigins]);
+
+      if (!env.isProduction) {
+        origins.add("http://localhost:3000");
+        origins.add("http://localhost:5173");
+        origins.add("http://127.0.0.1:3000");
+        origins.add("http://127.0.0.1:5173");
+      }
+
+      // Allow local/preview requests only outside production
+      const reqOrigin = request?.headers?.get("origin");
+      if (!env.isProduction && reqOrigin) {
+        try {
+          const parsed = new URL(reqOrigin);
+          if (
+            parsed.hostname === "localhost" ||
+            parsed.hostname === "127.0.0.1" ||
+            parsed.hostname.endsWith(".run.app")
+          ) {
+            origins.add(parsed.origin);
+          }
+        } catch {
+          // Ignore malformed Origin header
+        }
+      }
+
+      return Array.from(origins);
+    },
+    advanced: {
+      cookiePrefix: "better-auth",
+      useSecureCookies: env.isProduction,
+      defaultCookieAttributes: env.isProduction
+        ? {
+            sameSite: "none" as const,
+            secure: true,
+            httpOnly: true,
+            partitioned: true
+          }
+        : {
+            sameSite: "lax" as const,
+            httpOnly: true
+          }
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user: any) => {
+            const cleanEmail = String(user.email || "").trim().toLowerCase();
+            const isAdmin = SUPER_ADMIN_EMAILS.includes(cleanEmail);
+            const seed = encodeURIComponent(cleanEmail || String(Date.now()));
+            const fallbackAvatar =
+              user.image ||
+              user.avatar ||
+              `https://api.dicebear.com/7.x/identicon/svg?seed=${seed}`;
+            const fallbackUsername =
+              user.username ||
+              (cleanEmail ? cleanEmail.split("@")[0] : "member");
+
+            return {
+              data: {
+                ...user,
+                email: cleanEmail,
+                username: fallbackUsername,
+                role: isAdmin ? "admin" : "user",
+                status: "active",
+                image: fallbackAvatar,
+                avatar: fallbackAvatar
+              }
+            };
+          },
+          after: async (user: any) => {
+            if (!db) scheduleBetterAuthFlush(betterAuthTables);
+            const cleanEmail = String(user.email || "").trim().toLowerCase();
+            const isAdmin = SUPER_ADMIN_EMAILS.includes(cleanEmail);
+            await upsertDocument("users", user.id, {
+              id: user.id,
+              name: user.name,
+              email: cleanEmail,
+              username: user.username || cleanEmail.split("@")[0],
+              phone: user.phone || "",
+              role: isAdmin ? "admin" : (user.role || "user"),
+              ...(isAdmin
+                ? { adminRoleName: "Super Admin", permissions: ["*"] }
+                : {}),
+              avatar:
+                user.avatar ||
+                user.image ||
+                `https://api.dicebear.com/7.x/identicon/svg?seed=${user.id}`,
+              status: "active",
+              addresses: [],
+              joinedAt: new Date().toISOString()
+            });
+          }
+        },
+        update: {
+          after: async () => {
+            if (!db) scheduleBetterAuthFlush(betterAuthTables);
+          }
+        }
+      },
+      session: {
+        create: {
+          after: async () => {
+            if (!db) scheduleBetterAuthFlush(betterAuthTables);
+          }
+        },
+        update: {
+          after: async () => {
+            if (!db) scheduleBetterAuthFlush(betterAuthTables);
+          }
+        },
+        delete: {
+          after: async () => {
+            if (!db) scheduleBetterAuthFlush(betterAuthTables);
+          }
+        }
+      },
+      account: {
+        create: {
+          after: async () => {
+            if (!db) scheduleBetterAuthFlush(betterAuthTables);
+          }
+        },
+        update: {
+          after: async () => {
+            if (!db) scheduleBetterAuthFlush(betterAuthTables);
           }
         }
       }
-    : {}),
-  plugins: [bearer()],
-  user: {
-    additionalFields: {
-      username: {
-        type: "string",
-        required: false,
-        defaultValue: ""
-      },
-      phone: {
-        type: "string",
-        required: false,
-        defaultValue: ""
-      },
-      role: {
-        type: "string",
-        required: false,
-        defaultValue: "user",
-        input: false
-      },
-      avatar: {
-        type: "string",
-        required: false,
-        defaultValue: ""
-      },
-      status: {
-        type: "string",
-        required: false,
-        defaultValue: "active",
-        input: false
-      }
     }
-  },
-  trustedOrigins: (request) => {
-    const origins = new Set<string>([BASE_URL, ...env.allowedOrigins]);
+  };
+}
 
-    if (!env.isProduction) {
-      origins.add("http://localhost:3000");
-      origins.add("http://localhost:5173");
-      origins.add("http://127.0.0.1:3000");
-      origins.add("http://127.0.0.1:5173");
-    }
+let cachedAuthInstance: ReturnType<typeof betterAuth> | null = null;
+let cachedAuthUsesMongo = false;
 
-    // Allow local/preview requests only outside production
-    const reqOrigin = request?.headers?.get("origin");
-    if (!env.isProduction && reqOrigin) {
-      try {
-        const parsed = new URL(reqOrigin);
-        if (
-          parsed.hostname === "localhost" ||
-          parsed.hostname === "127.0.0.1" ||
-          parsed.hostname.endsWith(".run.app")
-        ) {
-          origins.add(parsed.origin);
-        }
-      } catch {
-        // Ignore malformed Origin header
-      }
-    }
+/**
+ * Returns the Better Auth instance backed by MongoDB when connected (required for
+ * multi-instance serverless OAuth state/sessions on Vercel), with memory fallback in dev.
+ */
+export function getAuth() {
+  const mongoDb = getMongoDbSync();
+  const shouldUseMongo = Boolean(mongoDb);
+  if (!cachedAuthInstance || (shouldUseMongo && !cachedAuthUsesMongo)) {
+    cachedAuthInstance = betterAuth(createBetterAuthOptions(shouldUseMongo) as any);
+    cachedAuthUsesMongo = shouldUseMongo;
+  }
+  return cachedAuthInstance;
+}
 
-    return Array.from(origins);
-  },
-  advanced: {
-    cookiePrefix: "better-auth",
-    useSecureCookies: env.isProduction,
-    defaultCookieAttributes: env.isProduction
-      ? {
-          sameSite: "none",
-          secure: true,
-          httpOnly: true,
-          partitioned: true
-        }
-      : {
-          sameSite: "lax",
-          httpOnly: true
-        }
-  },
-  databaseHooks: {
-    user: {
-      create: {
-        before: async (user) => {
-          const cleanEmail = String(user.email || "").trim().toLowerCase();
-          const isAdmin = SUPER_ADMIN_EMAILS.includes(cleanEmail);
-          const seed = encodeURIComponent(cleanEmail || String(Date.now()));
-          const fallbackAvatar =
-            user.image ||
-            (user as any).avatar ||
-            `https://api.dicebear.com/7.x/identicon/svg?seed=${seed}`;
-          const fallbackUsername =
-            (user as any).username ||
-            (cleanEmail ? cleanEmail.split("@")[0] : "member");
-
-          return {
-            data: {
-              ...user,
-              email: cleanEmail,
-              username: fallbackUsername,
-              role: isAdmin ? "admin" : "user",
-              status: "active",
-              image: fallbackAvatar,
-              avatar: fallbackAvatar
-            }
-          };
-        },
-        after: async (user) => {
-          scheduleBetterAuthFlush(betterAuthTables);
-          const cleanEmail = String(user.email || "").trim().toLowerCase();
-          const isAdmin = SUPER_ADMIN_EMAILS.includes(cleanEmail);
-          await upsertDocument("users", user.id, {
-            id: user.id,
-            name: user.name,
-            email: cleanEmail,
-            username: (user as any).username || cleanEmail.split("@")[0],
-            phone: (user as any).phone || "",
-            role: isAdmin ? "admin" : ((user as any).role || "user"),
-            ...(isAdmin
-              ? { adminRoleName: "Super Admin", permissions: ["*"] }
-              : {}),
-            avatar:
-              (user as any).avatar ||
-              user.image ||
-              `https://api.dicebear.com/7.x/identicon/svg?seed=${user.id}`,
-            status: "active",
-            addresses: [],
-            joinedAt: new Date().toISOString()
-          });
-        }
-      },
-      update: {
-        after: async () => {
-          scheduleBetterAuthFlush(betterAuthTables);
-        }
-      }
-    },
-    session: {
-      create: {
-        after: async () => {
-          scheduleBetterAuthFlush(betterAuthTables);
-        }
-      },
-      update: {
-        after: async () => {
-          scheduleBetterAuthFlush(betterAuthTables);
-        }
-      },
-      delete: {
-        after: async () => {
-          scheduleBetterAuthFlush(betterAuthTables);
-        }
-      }
-    },
-    account: {
-      create: {
-        after: async () => {
-          scheduleBetterAuthFlush(betterAuthTables);
-        }
-      },
-      update: {
-        after: async () => {
-          scheduleBetterAuthFlush(betterAuthTables);
-        }
-      }
-    }
+export const auth = new Proxy({} as ReturnType<typeof betterAuth>, {
+  get(_target, prop, receiver) {
+    const instance = getAuth() as any;
+    const value = Reflect.get(instance, prop, receiver);
+    return typeof value === "function" ? value.bind(instance) : value;
   }
 });
 
@@ -247,7 +285,7 @@ export async function getBetterAuthSession(req: Request) {
     let sessionObj: any = null;
     let userObj: any = null;
 
-    const result = await auth.api.getSession({
+    const result = await getAuth().api.getSession({
       headers: fromNodeHeaders(req.headers)
     });
     if (result?.user) {
@@ -279,7 +317,10 @@ export async function getBetterAuthSession(req: Request) {
     if (!userObj) return null;
 
     const cleanEmail = String(userObj.email || "").toLowerCase();
-    const { data: profile } = await getDocument("users", userObj.id);
+    let { data: profile } = await getDocument("users", userObj.id);
+    if (!profile && cleanEmail) {
+      profile = await findOneByField("users", "email", cleanEmail);
+    }
     if (profile?.restricted === true || profile?.status === "suspended") {
       return null;
     }
@@ -433,7 +474,7 @@ export async function createSessionForVerifiedFirebaseUser(
   // Create Better Auth session natively when possible, or directly in session store
   let createdSession: any = null;
   try {
-    const ctx = await (auth as any).$context;
+    const ctx = await (getAuth() as any).$context;
     if (ctx?.internalAdapter?.createSession) {
       createdSession = await ctx.internalAdapter.createSession(baUser.id, req);
     }
