@@ -25,6 +25,8 @@ export const SUPER_ADMIN_EMAILS = (
 
 const AUTH_SECRET = env.BETTER_AUTH_SECRET;
 const BASE_URL = env.BETTER_AUTH_URL;
+const IS_HTTPS_ENV =
+  env.isProduction || Boolean(process.env.VERCEL) || BASE_URL.startsWith("https://");
 
 export const hasGoogleOAuth = Boolean(
   process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
@@ -129,8 +131,8 @@ function createBetterAuthOptions(useMongo: boolean) {
     },
     advanced: {
       cookiePrefix: "better-auth",
-      useSecureCookies: env.isProduction,
-      defaultCookieAttributes: env.isProduction
+      useSecureCookies: IS_HTTPS_ENV,
+      defaultCookieAttributes: IS_HTTPS_ENV
         ? {
             sameSite: "none" as const,
             secure: true,

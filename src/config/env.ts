@@ -155,7 +155,12 @@ function loadEnv() {
       ? data.BETTER_AUTH_SECRET
       : crypto.randomBytes(32).toString("hex");
 
-  const effectiveAuthUrl = data.BETTER_AUTH_URL || `http://localhost:${data.PORT}`;
+  const vercelAutoUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : "";
+  const effectiveAuthUrl = data.BETTER_AUTH_URL || vercelAutoUrl || `http://localhost:${data.PORT}`;
 
   const combinedOriginRaw = [data.CORS_ORIGINS, data.ALLOWED_ORIGINS, data.FRONTEND_URL]
     .filter(Boolean)
