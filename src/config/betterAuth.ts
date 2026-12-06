@@ -153,8 +153,7 @@ function createBetterAuthOptions(useMongo: boolean) {
         ? {
             sameSite: "none" as const,
             secure: true,
-            httpOnly: true,
-            partitioned: true
+            httpOnly: true
           }
         : {
             sameSite: "lax" as const,
